@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142b49">
+  <title>Rachna Sales | Executive Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=20261113-design5">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="/js/filters.js" defer></script>
+  <script src="/js/charts.js" defer></script>
+  <script src="/js/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="Rachna Sales home"><img class="brand-logo" src="/assets/delight-logo.png" alt="Delight"><span><strong>Rachna</strong><small>SALES INTELLIGENCE</small></span></a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Dashboard sections">
+        <a class="nav-link active" href="#overview"><span class="nav-icon">◫</span> Overview</a>
+        <a class="nav-link" href="#performance"><span class="nav-icon">⌁</span> Sales performance</a>
+        <a class="nav-link" href="#products"><span class="nav-icon">▦</span> Product analytics</a>
+        <a class="nav-link" href="#customers"><span class="nav-icon">◎</span> Customers</a>
+        <a class="nav-link" href="#geography"><span class="nav-icon">⌖</span> Geography</a>
+        <a class="nav-link" href="#team"><span class="nav-icon">♙</span> Sales team</a>
+        <a class="nav-link" href="#transactions"><span class="nav-icon">☷</span> Transactions</a>
+      </nav>
+      <div class="sidebar-foot"><span class="live-dot"></span><span>Connected workspace</span><small>PRIVATE · READ ONLY</small></div>
+    </aside>
+
+    <main class="main-content" id="overview">
+      <header class="topbar"><div class="breadcrumb">Analytics <span>/</span> Sales overview</div><div class="top-actions"><div class="updated"><span class="live-dot"></span><span id="updated-at">Waiting for data</span></div><button class="refresh-button" id="refresh-button"><span class="refresh-icon">↻</span> Refresh data</button><div class="avatar" aria-label="Rachna workspace">R</div></div></header>
+      <section class="page-heading"><div><p class="eyebrow">EXECUTIVE DASHBOARD <span id="period-label">ALL PERIODS</span></p><h1>Sales overview</h1><p class="subtitle">A clear view of revenue, customers and performance across your business.</p></div><div class="heading-meta"><span class="data-mark"></span><span>Google Sheets <b>·</b> Live data</span></div></section>
+
+      <section class="filter-panel" aria-label="Dashboard filters"><div class="filter-intro"><span class="filter-symbol">☷</span><div><strong>Refine your view</strong><small>Filters update every metric</small></div></div><div class="filter-controls"><label>Month<select data-filter="month"><option value="">All months</option></select></label><label>Category<select data-filter="category"><option value="">All categories</option></select></label><label>State<select data-filter="state"><option value="">All states</option></select></label><label>Salesperson<select data-filter="salesperson"><option value="">All salespeople</option></select></label><label>Customer<select data-filter="customer"><option value="">All customers</option></select></label><label>Product<select data-filter="product"><option value="">All products</option></select></label><button class="clear-button" id="clear-filters">Clear all</button></div></section>
+
+      <section class="kpi-grid" aria-label="Executive overview">
+        <article class="kpi-card"><div class="kpi-top"><span>Total sales</span><span class="kpi-icon teal">₹</span></div><strong class="kpi-value" id="kpi-sales">—</strong><div class="kpi-foot"><span class="kpi-context" id="sales-growth">Across selected records</span><span class="mini-spark teal-spark">▁▃▂▅▄▇▆</span></div></article>
+        <article class="kpi-card"><div class="kpi-top"><span>Total quantity</span><span class="kpi-icon blue">▤</span></div><strong class="kpi-value" id="kpi-quantity">—</strong><div class="kpi-foot"><span class="kpi-context">Units sold</span><span class="mini-spark blue-spark">▂▄▃▅▄▆▇</span></div></article>
+        <article class="kpi-card"><div class="kpi-top"><span>Average monthly sales</span><span class="kpi-icon violet">⌁</span></div><strong class="kpi-value" id="kpi-average">—</strong><div class="kpi-foot"><span class="kpi-context" id="months-count">Based on available months</span><span class="mini-spark violet-spark">▁▂▄▃▅▆▇</span></div></article>
+        <article class="kpi-card hero-kpi"><div class="kpi-top"><span>Top selling product</span><span class="kpi-icon amber">✦</span></div><strong class="kpi-product" id="kpi-product">—</strong><div class="kpi-foot"><span class="kpi-context" id="top-product-sales">By sales revenue</span><span class="product-rank">#1</span></div></article>
+      </section>
+
+      <section class="panel chart-panel" id="performance"><div class="panel-heading"><div><p class="section-kicker">PERFORMANCE</p><h2>Revenue over time</h2></div><div class="chart-legend"><span><i class="legend-dot"></i> Sales revenue</span><span><i class="legend-line"></i> Monthly growth</span></div></div><div class="chart-wrap trend-wrap"><canvas id="trend-chart" aria-label="Monthly sales revenue and growth chart"></canvas></div></section>
+
+      <section class="two-column" id="products"><article class="panel"><div class="panel-heading"><div><p class="section-kicker">PRODUCT ANALYTICS</p><h2>Products by revenue</h2></div><div class="panel-tools"><div class="chart-legend"><span><i class="legend-dot"></i> Revenue</span><span><i class="legend-line"></i> Quantity</span></div><div class="chart-pager" data-chart-pager="products"><button type="button" data-chart-page="products" data-step="-1" aria-label="Previous products">‹</button><span>0 of 0</span><button type="button" data-chart-page="products" data-step="1" aria-label="Next products">›</button></div></div></div><div class="chart-wrap product-chart-wrap"><canvas id="product-chart" aria-label="Products by revenue and quantity chart"></canvas></div></article><article class="panel"><div class="panel-heading"><div><p class="section-kicker">PRODUCT MIX</p><h2>Category contribution</h2></div><div class="chart-pager" data-chart-pager="categories"><button type="button" data-chart-page="categories" data-step="-1" aria-label="Previous categories">‹</button><span>0 of 0</span><button type="button" data-chart-page="categories" data-step="1" aria-label="Next categories">›</button></div></div><div class="chart-wrap category-chart-wrap"><canvas id="category-chart" aria-label="Category sales contribution chart"></canvas></div><div class="category-legend" id="category-legend"></div></article></section>
+
+      <section class="two-column" id="customers"><article class="panel"><div class="panel-heading"><div><p class="section-kicker">CUSTOMER ANALYTICS</p><h2>Customers by revenue</h2></div><div class="chart-pager" data-chart-pager="customers"><button type="button" data-chart-page="customers" data-step="-1" aria-label="Previous customers">‹</button><span>0 of 0</span><button type="button" data-chart-page="customers" data-step="1" aria-label="Next customers">›</button></div></div><div class="chart-wrap customer-chart-wrap"><canvas id="customer-chart" aria-label="Customers by revenue chart"></canvas></div></article><article class="panel" id="geography"><div class="panel-heading"><div><p class="section-kicker">GEOGRAPHIC ANALYTICS</p><h2>Sales by state</h2></div><div class="chart-pager" data-chart-pager="states"><button type="button" data-chart-page="states" data-step="-1" aria-label="Previous states">‹</button><span>0 of 0</span><button type="button" data-chart-page="states" data-step="1" aria-label="Next states">›</button></div></div><div class="chart-wrap state-chart-wrap"><canvas id="state-chart" aria-label="Sales by state chart"></canvas></div></article></section>
+
+      <section class="two-column" id="team"><article class="panel"><div class="panel-heading"><div><p class="section-kicker">SALES TEAM</p><h2>Salesperson performance</h2></div><div class="panel-tools"><span class="panel-note">REVENUE &amp; QUANTITY</span><div class="chart-pager" data-chart-pager="salespeople"><button type="button" data-chart-page="salespeople" data-step="-1" aria-label="Previous salespeople">‹</button><span>0 of 0</span><button type="button" data-chart-page="salespeople" data-step="1" aria-label="Next salespeople">›</button></div></div></div><div class="chart-wrap team-chart-wrap"><canvas id="salesperson-chart" aria-label="Salesperson revenue and quantity chart"></canvas></div></article><article class="panel city-panel"><div class="panel-heading"><div><p class="section-kicker">GEOGRAPHIC ANALYTICS</p><h2>Cities by revenue</h2></div><div class="chart-pager" data-chart-pager="cities"><button type="button" data-chart-page="cities" data-step="-1" aria-label="Previous cities">‹</button><span>0 of 0</span><button type="button" data-chart-page="cities" data-step="1" aria-label="Next cities">›</button></div></div><div id="city-list" class="rank-list"></div></article></section>
+
+      <section class="panel transactions-panel" id="transactions"><div class="panel-heading transaction-heading"><div><p class="section-kicker">TRANSACTION DETAILS</p><h2>Sales transactions</h2></div><label class="search-box"><span>⌕</span><input id="transaction-search" type="search" placeholder="Search invoice, product, customer…" aria-label="Search transactions"></label></div><div class="table-meta"><span id="table-count">Loading transactions</span><div class="sort-tools"><label>Rows<select id="page-size"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label><button class="sort-button" id="sort-date">Date ↓</button></div></div><div class="table-scroll"><table><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Product</th><th>Category</th><th>State / City</th><th>Salesperson</th><th class="numeric">Qty</th><th class="numeric">Revenue</th></tr></thead><tbody id="transaction-rows"><tr><td colspan="9" class="empty-cell">Loading live sales records…</td></tr></tbody></table></div><div class="pagination"><span id="page-status">—</span><div><button id="prev-page" aria-label="Previous page">‹</button><button id="next-page" aria-label="Next page">›</button></div></div></section>
+      <footer class="footer"><span>Rachna Sales Intelligence</span><span>Live source · Private Google Sheet · Viewer access</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="loading-overlay" id="loading-overlay"><div class="loading-card"><span class="loader"></span><strong>Connecting to sales data</strong><span>Securely reading your Google Sheet</span></div></div>
+  <section class="error-banner" id="error-banner" role="alert" hidden><div class="error-mark">!</div><div><strong>Sales data unavailable</strong><p id="error-message">The dashboard could not connect to the source.</p><button id="error-retry">Try again</button></div></section>
+</body>
+</html>

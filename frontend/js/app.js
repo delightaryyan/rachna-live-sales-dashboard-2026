@@ -1,0 +1,124 @@
+(() => {
+  const $ = (selector) => document.querySelector(selector);
+  const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const number = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const formatDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isNaN(date.getTime())
+      ? value
+      : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date);
+  };
+  const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const state = { records: [], page: 1, pageSize: 10, sortDesc: true, search: '', fetchedAt: null };
+  let toastTimer;
+
+  function currentRecords() {
+    let rows = window.DashboardFilters.apply(state.records);
+    if (state.search) {
+      const query = state.search.toLocaleLowerCase('en-IN');
+      rows = rows.filter((row) => [row.invoiceNo, row.customer, row.product, row.category, row.state, row.city, row.salesperson, row.date].some((value) => String(value || '').toLocaleLowerCase('en-IN').includes(query)));
+    }
+    return [...rows].sort((a, b) => (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1));
+  }
+  function updateKpis(rows) {
+    const revenue = rows.reduce((sum, row) => sum + (Number(row.revenue) || 0), 0);
+    const quantity = rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
+    const monthly = window.DashboardCharts.aggregate(rows.filter((row) => row.month), 'month');
+    const monthlyTotal = new Map(monthly);
+    const datedRevenue = monthly.reduce((sum, [, value]) => sum + value, 0);
+    const average = monthly.length ? datedRevenue / monthly.length : 0;
+    const products = window.DashboardCharts.aggregate(rows.filter((row) => row.product), 'product');
+    const sortedMonths = window.DashboardCharts.sortMonths(monthly);
+    const lastTwo = sortedMonths.slice(-2);
+    const growth = lastTwo.length === 2 && lastTwo[0][1] !== 0 ? ((lastTwo[1][1] - lastTwo[0][1]) / Math.abs(lastTwo[0][1])) * 100 : null;
+    $('#kpi-sales').textContent = money(revenue);
+    $('#kpi-quantity').textContent = number(quantity);
+    $('#kpi-average').textContent = money(average);
+    $('#kpi-product').textContent = products[0]?.[0] || 'No product data';
+    $('#top-product-sales').textContent = products.length ? `${money(products[0][1])} revenue` : 'By sales revenue';
+    $('#months-count').textContent = `${monthly.length.toLocaleString('en-IN')} month${monthly.length === 1 ? '' : 's'} in selection`;
+    $('#sales-growth').textContent = growth === null
+      ? 'Across selected records'
+      : `${growth >= 0 ? '↑' : '↓'} ${Math.abs(growth).toFixed(1)}% · ${lastTwo[1][0]} vs ${lastTwo[0][0]}`;
+    $('#sales-growth').classList.toggle('positive', growth !== null && growth >= 0);
+    const filters = window.DashboardFilters.read();
+    const chosen = filters.month || (monthlyTotal.size ? 'ALL PERIODS' : 'NO PERIOD');
+    $('#period-label').textContent = chosen.toLocaleUpperCase('en-IN');
+  }
+  function updateTable(rows) {
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / state.pageSize));
+    state.page = Math.min(state.page, pages);
+    const start = (state.page - 1) * state.pageSize;
+    const pageRows = rows.slice(start, start + state.pageSize);
+    $('#table-count').textContent = `${total.toLocaleString('en-IN')} transaction${total === 1 ? '' : 's'}${state.search ? ' matching search' : ''}`;
+    $('#page-status').textContent = total ? `${(start + 1).toLocaleString('en-IN')}–${Math.min(start + state.pageSize, total).toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}` : '0 records';
+    $('#prev-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= pages;
+    $('#transaction-rows').innerHTML = pageRows.length ? pageRows.map((row) => `<tr><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td title="${escapeHtml(row.category)}">${escapeHtml(row.category || '—')}</td><td>${escapeHtml([row.state, row.city].filter(Boolean).join(' / ') || '—')}</td><td>${escapeHtml(row.salesperson || '—')}</td><td class="numeric">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-cell">No transactions match this view.</td></tr>';
+  }
+  function render() {
+    const rows = window.DashboardFilters.apply(state.records);
+    updateKpis(rows);
+    window.DashboardCharts.update(rows);
+    updateTable(currentRecords());
+  }
+  function showToast(message) {
+    const toast = $('#toast'); toast.textContent = message; toast.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
+  }
+  async function refresh({ initial = false } = {}) {
+    if ($('#refresh-button').disabled) return;
+    $('#refresh-button').disabled = true;
+    $('#refresh-button').innerHTML = '<span class="refresh-icon">↻</span> Updating…';
+    $('#error-banner').hidden = true;
+    if (initial) $('#loading-overlay').hidden = false;
+    try {
+      const response = await fetch('/api/sales', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
+      if (!Array.isArray(payload.records)) throw new Error('The data service returned an unexpected response.');
+      state.records = payload.records;
+      state.fetchedAt = payload.fetchedAt;
+      window.DashboardFilters.populate(state.records);
+      state.page = 1;
+      render();
+      $('#updated-at').textContent = `Updated ${new Date(payload.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`;
+      $('#loading-overlay').hidden = true;
+      const warnings = [];
+      if (payload.missingFields?.length) warnings.push(`Some columns were not found: ${payload.missingFields.join(', ')}.`);
+      const issueCount = Object.values(payload.issues || {}).reduce((sum, value) => sum + value, 0);
+      if (issueCount) warnings.push(`Data quality notes: ${Object.entries(payload.issues).filter(([, value]) => value).map(([key, value]) => `${key}: ${value}`).join(', ')}. Rows remain in the dashboard where possible.`);
+      if (warnings.length) showToast(warnings.join(' '));
+      else if (!initial) showToast('Sales data refreshed.');
+      console.info('Sales source mapping', { spreadsheet: payload.spreadsheetTitle, worksheet: payload.worksheet, mappedHeaders: payload.mappedHeaders, rowCount: payload.records.length, issues: payload.issues });
+    } catch (error) {
+      $('#loading-overlay').hidden = true;
+      $('#error-message').textContent = error.message;
+      $('#error-banner').hidden = false;
+      if (!initial) showToast('Refresh failed. Showing the last loaded data if available.');
+    } finally {
+      $('#refresh-button').disabled = false;
+      $('#refresh-button').innerHTML = '<span class="refresh-icon">↻</span> Refresh data';
+    }
+  }
+  function initialize() {
+    document.querySelectorAll('[data-filter]').forEach((select) => select.addEventListener('change', () => { state.page = 1; render(); }));
+    document.querySelectorAll('[data-chart-page]').forEach((button) => button.addEventListener('click', () => {
+      window.DashboardCharts.changePage(button.dataset.chartPage, Number(button.dataset.step));
+      render();
+    }));
+    $('#clear-filters').addEventListener('click', () => { window.DashboardFilters.reset(); state.page = 1; render(); });
+    $('#refresh-button').addEventListener('click', () => refresh());
+    $('#error-retry').addEventListener('click', () => refresh({ initial: true }));
+    $('#transaction-search').addEventListener('input', (event) => { state.search = event.target.value.trim(); state.page = 1; updateTable(currentRecords()); });
+    $('#page-size').addEventListener('change', (event) => { state.pageSize = Number(event.target.value); state.page = 1; updateTable(currentRecords()); });
+    $('#sort-date').addEventListener('click', () => { state.sortDesc = !state.sortDesc; $('#sort-date').textContent = `Date ${state.sortDesc ? '↓' : '↑'}`; updateTable(currentRecords()); });
+    $('#prev-page').addEventListener('click', () => { state.page -= 1; updateTable(currentRecords()); });
+    $('#next-page').addEventListener('click', () => { state.page += 1; updateTable(currentRecords()); });
+    document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('click', () => { document.querySelectorAll('.nav-link').forEach((item) => item.classList.remove('active')); link.classList.add('active'); }));
+    refresh({ initial: true });
+    setInterval(() => refresh(), 5 * 60 * 1000);
+  }
+  document.addEventListener('DOMContentLoaded', initialize);
+})();
