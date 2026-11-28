@@ -11,7 +11,63 @@
   };
   const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const state = { records: [], page: 1, pageSize: 10, sortDesc: true, search: '', fetchedAt: null };
+  const tableToolStates = new WeakMap();
   let toastTimer;
+
+  function ensureTableTools() {
+    if (!document.body.classList.contains('dashboard-page')) return;
+    document.querySelectorAll('.dashboard-page .table-scroll table').forEach((table, index) => {
+      const key = `table-${index}`;
+      if (!table.dataset.tableToolKey) table.dataset.tableToolKey = key;
+      if (!tableToolStates.has(table)) {
+        tableToolStates.set(table, { query: '', nameOrder: 'az', sortColumn: null, ascending: true });
+        const controls = document.createElement('div');
+        controls.className = 'table-tools';
+        controls.dataset.tableTools = key;
+        controls.innerHTML = '<label class="table-search-filter">Search / filter<input type="search" data-table-search placeholder="Search rows…"></label><label class="table-name-order">Name order<select data-table-name-order><option value="az">A to Z</option><option value="za">Z to A</option></select></label>';
+        table.closest('.table-scroll').before(controls);
+      }
+      const tableState = tableToolStates.get(table);
+      const controls = document.querySelector(`[data-table-tools="${table.dataset.tableToolKey}"]`);
+      if (controls) {
+        controls.querySelector('[data-table-search]').value = tableState.query;
+        controls.querySelector('[data-table-name-order]').value = tableState.nameOrder;
+      }
+      table.querySelectorAll('thead th').forEach((header) => {
+        const label = header.textContent.trim().toLocaleLowerCase('en-IN').replace(/\s+/g, ' ');
+        const sortKind = /^(total\s+)?(quantity|qty|units sold)(\s+sold)?$/.test(label)
+          ? 'quantity'
+          : /^(total\s+(sales\s+)?(value|revenue)|sales revenue|revenue)$/.test(label) ? 'revenue' : '';
+        if (sortKind) {
+          header.dataset.tableSort = sortKind;
+          header.tabIndex = 0;
+          header.title = 'Click to sort ascending or descending';
+          header.setAttribute('aria-sort', tableState.sortColumn === header.cellIndex ? (tableState.ascending ? 'ascending' : 'descending') : 'none');
+        }
+      });
+      applyTableTools(table);
+    });
+  }
+  function applyTableTools(table) {
+    const tableState = tableToolStates.get(table);
+    const body = table.tBodies[0];
+    if (!tableState || !body) return;
+    const rows = [...body.rows];
+    if (tableState.sortColumn !== null) {
+      const column = tableState.sortColumn;
+      rows.sort((a, b) => {
+        const left = Number((a.cells[column]?.textContent || '').replace(/[^\d.-]/g, '')) || 0;
+        const right = Number((b.cells[column]?.textContent || '').replace(/[^\d.-]/g, '')) || 0;
+        return (left - right) * (tableState.ascending ? 1 : -1);
+      });
+    } else {
+      rows.sort((a, b) => (a.cells[0]?.textContent || '').localeCompare(b.cells[0]?.textContent || '', 'en-IN', { sensitivity: 'base' }) * (tableState.nameOrder === 'az' ? 1 : -1));
+    }
+    for (const row of rows) {
+      row.hidden = !row.textContent.toLocaleLowerCase('en-IN').includes(tableState.query);
+      body.append(row);
+    }
+  }
 
   function currentRecords() {
     let rows = window.DashboardFilters.apply(state.records);
@@ -24,26 +80,29 @@
   function updateKpis(rows) {
     const revenue = rows.reduce((sum, row) => sum + (Number(row.revenue) || 0), 0);
     const quantity = rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
-    const monthly = window.DashboardCharts.aggregate(rows.filter((row) => row.month), 'month');
+    const monthly = window.DashboardCharts.aggregate(rows.filter((row) => row.month), 'month', 'revenue');
     const monthlyTotal = new Map(monthly);
-    const datedRevenue = monthly.reduce((sum, [, value]) => sum + value, 0);
-    const average = monthly.length ? datedRevenue / monthly.length : 0;
-    const products = window.DashboardCharts.aggregate(rows.filter((row) => row.product), 'product');
+    const average = monthly.length ? monthly.reduce((sum, [, value]) => sum + value, 0) / monthly.length : 0;
+    const products = window.DashboardCharts.aggregate(rows.filter((row) => row.product), 'product', 'revenue');
     const sortedMonths = window.DashboardCharts.sortMonths(monthly);
     const lastTwo = sortedMonths.slice(-2);
     const growth = lastTwo.length === 2 && lastTwo[0][1] !== 0 ? ((lastTwo[1][1] - lastTwo[0][1]) / Math.abs(lastTwo[0][1])) * 100 : null;
     $('#kpi-sales').textContent = money(revenue);
     $('#kpi-quantity').textContent = number(quantity);
+    $('#primary-kpi-label').textContent = 'Total sales value';
+    $('#secondary-kpi-label').textContent = 'Total quantity';
+    $('#secondary-kpi-context').textContent = 'Units sold';
     $('#kpi-average').textContent = money(average);
+    document.querySelector('#kpi-average').closest('.kpi-card').querySelector('.kpi-top > span:first-child').textContent = 'Average monthly sales';
     $('#kpi-product').textContent = products[0]?.[0] || 'No product data';
-    $('#top-product-sales').textContent = products.length ? `${money(products[0][1])} revenue` : 'By sales revenue';
+    $('#top-product-sales').textContent = products.length ? `${money(products[0][1])} sales value` : 'By sales value';
     $('#months-count').textContent = `${monthly.length.toLocaleString('en-IN')} month${monthly.length === 1 ? '' : 's'} in selection`;
     $('#sales-growth').textContent = growth === null
       ? 'Across selected records'
       : `${growth >= 0 ? '↑' : '↓'} ${Math.abs(growth).toFixed(1)}% · ${lastTwo[1][0]} vs ${lastTwo[0][0]}`;
     $('#sales-growth').classList.toggle('positive', growth !== null && growth >= 0);
     const filters = window.DashboardFilters.read();
-    const chosen = filters.month || (monthlyTotal.size ? 'ALL PERIODS' : 'NO PERIOD');
+    const chosen = filters.month.length ? filters.month.join(', ') : filters.year.length ? filters.year.join(', ') : (monthlyTotal.size ? 'ALL PERIODS' : 'NO PERIOD');
     $('#period-label').textContent = chosen.toLocaleUpperCase('en-IN');
   }
   function updateTable(rows) {
@@ -56,6 +115,7 @@
     $('#page-status').textContent = total ? `${(start + 1).toLocaleString('en-IN')}–${Math.min(start + state.pageSize, total).toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}` : '0 records';
     $('#prev-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= pages;
     $('#transaction-rows').innerHTML = pageRows.length ? pageRows.map((row) => `<tr><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td title="${escapeHtml(row.category)}">${escapeHtml(row.category || '—')}</td><td>${escapeHtml([row.state, row.city].filter(Boolean).join(' / ') || '—')}</td><td>${escapeHtml(row.salesperson || '—')}</td><td class="numeric">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-cell">No transactions match this view.</td></tr>';
+    ensureTableTools();
   }
   function render() {
     const rows = window.DashboardFilters.apply(state.records);
@@ -103,12 +163,52 @@
     }
   }
   function initialize() {
-    document.querySelectorAll('[data-filter]').forEach((select) => select.addEventListener('change', () => { state.page = 1; render(); }));
+    document.addEventListener('input', (event) => {
+      const search = event.target.closest('[data-table-search]');
+      if (!search) return;
+      const tools = search.closest('[data-table-tools]');
+      const table = document.querySelector(`table[data-table-tool-key="${tools.dataset.tableTools}"]`);
+      const tableState = table && tableToolStates.get(table);
+      if (!tableState) return;
+      tableState.query = search.value.trim().toLocaleLowerCase('en-IN');
+      applyTableTools(table);
+    });
+    document.addEventListener('change', (event) => {
+      const order = event.target.closest('[data-table-name-order]');
+      if (!order) return;
+      const tools = order.closest('[data-table-tools]');
+      const table = document.querySelector(`table[data-table-tool-key="${tools.dataset.tableTools}"]`);
+      const tableState = table && tableToolStates.get(table);
+      if (!tableState) return;
+      tableState.nameOrder = order.value;
+      tableState.sortColumn = null;
+      applyTableTools(table);
+    });
+    document.addEventListener('click', (event) => {
+      const header = event.target.closest('th[data-table-sort]');
+      if (!header) return;
+      const table = header.closest('table');
+      const tableState = table && tableToolStates.get(table);
+      if (!tableState) return;
+      if (tableState.sortColumn === header.cellIndex) tableState.ascending = !tableState.ascending;
+      else { tableState.sortColumn = header.cellIndex; tableState.ascending = true; }
+      tableState.sortColumn = header.cellIndex;
+      table.querySelectorAll('th[data-table-sort]').forEach((item) => item.setAttribute('aria-sort', item === header ? (tableState.ascending ? 'ascending' : 'descending') : 'none'));
+      applyTableTools(table);
+    });
+    document.addEventListener('change', (event) => {
+      if (event.target.matches('[data-filter], [data-category-filter], [data-show-by]')) { state.page = 1; render(); }
+    });
     document.querySelectorAll('[data-chart-page]').forEach((button) => button.addEventListener('click', () => {
       window.DashboardCharts.changePage(button.dataset.chartPage, Number(button.dataset.step));
       render();
     }));
     $('#clear-filters').addEventListener('click', () => { window.DashboardFilters.reset(); state.page = 1; render(); });
+    $('#clear-category-filters').addEventListener('click', () => { window.DashboardFilters.clearCategories(); state.page = 1; render(); });
+    const categoryPanel = $('#sidebar-categories');
+    const categoryPanelMedia = window.matchMedia('(max-width: 900px)');
+    if (categoryPanelMedia.matches) categoryPanel.open = false;
+    if (categoryPanelMedia.addEventListener) categoryPanelMedia.addEventListener('change', (event) => { if (!event.matches) categoryPanel.open = true; });
     $('#refresh-button').addEventListener('click', () => refresh());
     $('#error-retry').addEventListener('click', () => refresh({ initial: true }));
     $('#transaction-search').addEventListener('input', (event) => { state.search = event.target.value.trim(); state.page = 1; updateTable(currentRecords()); });

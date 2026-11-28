@@ -5,6 +5,7 @@ const settings = require('../config/settings');
 const FIELD_ALIASES = {
   invoiceNo: ['invoice', 'invoice no', 'invoice number', 'invoice #', 'bill no', 'bill number', 'voucher no', 'document no', 'order id'],
   date: ['date', 'invoice date', 'bill date', 'document date', 'transaction date', 'order date'],
+  year: ['year', 'sales year', 'financial year', 'fiscal year'],
   customer: ['customer', 'customer name', 'party name', 'client', 'buyer', 'account name'],
   state: ['state', 'customer state', 'ship state', 'region'],
   city: ['city', 'customer city', 'ship city', 'town'],
@@ -92,6 +93,7 @@ function mapRows(rows, header) {
   for (const row of rows.slice(header.index + 1)) {
     if (!row.some((cell) => String(cell ?? '').trim())) { issues.skippedBlankRows += 1; continue; }
     const date = parseDate(readField(row, header.columns, 'date'));
+    const explicitYear = String(readField(row, header.columns, 'year')).trim();
     const revenue = parseNumber(readField(row, header.columns, 'revenue'));
     const quantity = parseNumber(readField(row, header.columns, 'quantity'));
     const product = String(readField(row, header.columns, 'product')).trim();
@@ -102,6 +104,7 @@ function mapRows(rows, header) {
     records.push({
       invoiceNo: String(readField(row, header.columns, 'invoiceNo')).trim(),
       date,
+      year: explicitYear || date?.slice(0, 4) || String(readField(row, header.columns, 'month')).match(/\b\d{4}\b/)?.[0] || '',
       month: displayMonth(readField(row, header.columns, 'month'), date),
       customer: String(readField(row, header.columns, 'customer')).trim(),
       state: String(readField(row, header.columns, 'state')).trim(),
@@ -130,8 +133,11 @@ async function createSheetsClient() {
     error.statusCode = 503;
     throw error;
   }
-  const auth = new google.auth.GoogleAuth({
-    keyFile: settings.credentialFile,
+  const credentials = JSON.parse(fs.readFileSync(settings.credentialFile, 'utf8'));
+  const auth = new google.auth.JWT({
+    email: credentials.client_email,
+    key: credentials.private_key,
+    keyId: credentials.private_key_id,
     scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly']
   });
   return google.sheets({ version: 'v4', auth });
