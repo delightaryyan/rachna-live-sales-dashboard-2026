@@ -1,8 +1,9 @@
 const { fetchSalesData } = require('../services/sheetsService');
+const auth = require('../middleware/auth');
 
-async function getSales(_req, res) {
+async function getSales(req, res) {
   try {
-    const data = await fetchSalesData();
+    const data = auth.restrictPayload(await fetchSalesData(), req.user);
     res.json(data);
   } catch (error) {
     console.error('Sales data request failed:', error.message);

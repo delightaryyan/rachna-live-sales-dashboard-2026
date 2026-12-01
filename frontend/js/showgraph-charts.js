@@ -56,6 +56,31 @@
   const compact = (value) => new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
   const nameKey = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
   const preferredName = (current, candidate) => /^[A-Z]/.test(current) || !/^[A-Z]/.test(candidate) ? current : candidate;
+  const stateKey = (value) => String(value ?? '').trim().toLocaleLowerCase('en-IN').replace(/[^a-z0-9]/g, '');
+  const canonicalStates = [
+    'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat',
+    'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh',
+    'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
+    'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand',
+    'West Bengal', 'Andaman and Nicobar Islands', 'Chandigarh',
+    'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh',
+    'Lakshadweep', 'Puducherry'
+  ];
+  const statesByKey = new Map(canonicalStates.map((name) => [stateKey(name), name]));
+  const stateAliases = new Map([
+    ['newdelhi', 'delhi'],
+    ['nctofdelhi', 'delhi'],
+    ['orissa', 'odisha'],
+    ['uttaranchal', 'uttarakhand'],
+    ['pondicherry', 'puducherry'],
+    ['dadraandnagarhaveli', stateKey('Dadra & Nagar Haveli and Daman & Diu')],
+    ['damananddiu', stateKey('Dadra & Nagar Haveli and Daman & Diu')],
+    ['dadraandnagarhavelianddamananddiu', stateKey('Dadra & Nagar Haveli and Daman & Diu')]
+  ]);
+  function canonicalState(value) {
+    const key = stateKey(value);
+    return statesByKey.get(stateAliases.get(key) || key) || null;
+  }
   function aggregate(records, key, metric = 'revenue') {
     const map = new Map();
     for (const record of records) {
@@ -97,7 +122,8 @@
   function stateSales(records) {
     const states = new Map();
     for (const record of records) {
-      const stateName = String(record.state || 'Unspecified').trim().replace(/\s+/g, ' ');
+      const stateName = canonicalState(record.state);
+      if (!stateName) continue;
       const stateKey = nameKey(stateName);
       const state = states.get(stateKey) || { name: stateName, revenue: 0, quantity: 0 };
       state.name = preferredName(state.name, stateName);
@@ -220,7 +246,7 @@
     host.innerHTML=`<div class="showgraph-monthly-key"><span><i></i>${escapeHtml(label)} trend</span><span>Hover a point for the exact value</span></div><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)} trend by month"><defs><linearGradient id="monthly-area-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#16a394" stop-opacity=".28"/><stop offset="100%" stop-color="#16a394" stop-opacity=".015"/></linearGradient></defs>${grid}<polygon points="${area}" fill="url(#monthly-area-fill)"/><polyline points="${coords.join(' ')}" fill="none" stroke="#138f84" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>${points}${labels}</svg>`;
     bindChartTooltip(host);
   }
-  function renderDonutGraph(parent, id, entries, formatter, label, displayedTotal = null) {
+  function renderDonutGraph(parent, id, entries, formatter, label, displayedTotal = null, totalCaption = 'STATE TOTAL') {
     const host = graphHost(parent, id, 'showgraph-donut-graph');
     if (!host) return;
     host.setAttribute('role', 'img'); host.setAttribute('aria-label', label);
@@ -230,9 +256,9 @@
     const cx=130, cy=130, radius=91, stroke=31; let angle=-90;
     const arcs=entries.map(([name,value],i) => { const fraction=Math.max(0,Number(value)||0)/total; const sweep=fraction*359.99; const start=angle*Math.PI/180, end=(angle+sweep)*Math.PI/180; angle+=sweep;
       const x1=cx+radius*Math.cos(start), y1=cy+radius*Math.sin(start), x2=cx+radius*Math.cos(end), y2=cy+radius*Math.sin(end);
-      return `<path tabindex="0" data-chart-tooltip="true" data-tooltip-title="${escapeHtml(name)}" data-tooltip-value="${escapeHtml(formatter(value))} · ${ (fraction*100).toFixed(1)}% of total sales" d="M ${x1} ${y1} A ${radius} ${radius} 0 ${sweep>180?1:0} 1 ${x2} ${y2}" fill="none" stroke="${palette[i%palette.length]}" stroke-width="${stroke}" stroke-linecap="round"><title>${escapeHtml(name)}: ${escapeHtml(formatter(value))}</title></path>`;
+      return `<path tabindex="0" data-chart-tooltip="true" data-tooltip-title="${escapeHtml(name)}" data-tooltip-value="${escapeHtml(formatter(value))} · ${ (fraction*100).toFixed(1)}% of state-attributed sales" d="M ${x1} ${y1} A ${radius} ${radius} 0 ${sweep>180?1:0} 1 ${x2} ${y2}" fill="none" stroke="${palette[i%palette.length]}" stroke-width="${stroke}" stroke-linecap="round"><title>${escapeHtml(name)}: ${escapeHtml(formatter(value))}</title></path>`;
     }).join('');
-    host.innerHTML=`<svg class="showgraph-donut" viewBox="0 0 260 260" role="img" aria-label="${escapeHtml(label)}"><circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#edf2f5" stroke-width="${stroke}"/>${arcs}<text x="${cx}" y="${cy-3}" text-anchor="middle" class="donut-total">${escapeHtml(compact(total))}</text><text x="${cx}" y="${cy+19}" text-anchor="middle" class="donut-caption">TOTAL SALES</text></svg>`;
+    host.innerHTML=`<svg class="showgraph-donut" viewBox="0 0 260 260" role="img" aria-label="${escapeHtml(label)}"><circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#edf2f5" stroke-width="${stroke}"/>${arcs}<text x="${cx}" y="${cy-3}" text-anchor="middle" class="donut-total">${escapeHtml(compact(total))}</text><text x="${cx}" y="${cy+19}" text-anchor="middle" class="donut-caption">${escapeHtml(totalCaption)}</text></svg>`;
     bindChartTooltip(host);
   }
   function renderCustomerBars(parent, id, entries, formatter, label, totalValue = null) {
@@ -419,15 +445,25 @@
   }
   function update(records) {
     currentRecords = records;
-    const metric = window.DashboardFilters.read().showBy;
-    const metricLabel = metric === 'quantity' ? 'Quantity' : 'Sales value';
-    const formatMetric = (value) => metric === 'quantity' ? Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : inr(value);
+    const metricFor = (section, fallback) => document.querySelector(`[data-show-by="${section}"]`)?.value || fallback;
+    const metricLabelFor = (metric) => metric === 'quantity' ? 'Quantity' : 'Sales value';
+    const metricHeadingLabelFor = (metric) => metric === 'quantity' ? 'Quantity' : 'Sales Value';
+    const formatFor = (metric) => (value) => metric === 'quantity'
+      ? Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+      : inr(value);
+    const formatHomepageTableMetric = (value, tableMetric) => tableMetric === 'quantity'
+      ? Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+      : inr(value);
     const monthData = monthlySales(records);
-    document.querySelector('#performance h2').textContent = `Month-wise ${metricLabel.toLowerCase()}`;
-    document.querySelector('#performance .chart-legend span:first-child').innerHTML = `<i class="legend-dot"></i>${metricLabel}`;
+    const performanceMetric = metricFor('performance', 'revenue');
+    const performanceLabel = metricLabelFor(performanceMetric);
+    const formatPerformanceMetric = formatFor(performanceMetric);
+    document.querySelector('#performance h2').textContent = `Month-wise ${metricHeadingLabelFor(performanceMetric)}`;
+    document.getElementById('trend-chart').setAttribute('aria-label', `Monthly ${performanceLabel.toLowerCase()} chart`);
+    document.querySelector('#performance .chart-legend span:first-child').innerHTML = `<i class="legend-dot"></i>${performanceLabel}`;
     document.querySelector('#performance .chart-legend span:nth-child(2)').style.display = 'none';
-    render('trend-chart', { type: 'line', data: { labels: monthData.map(([name]) => name), datasets: [{ label: metricLabel, data: monthData.map(([, value]) => value[metric]), borderColor: '#138f84', backgroundColor: '#16a39433', pointRadius: 2, tension: .32 }] }, options: { ...baseOptions(), plugins: { ...baseOptions().plugins, legend: { display: false } } } });
-    renderMonthlyGraph('.trend-wrap', 'showgraph-performance-bars', monthData.map(([month, values]) => [month, values[metric]]), formatMetric, metricLabel);
+    render('trend-chart', { type: 'line', data: { labels: monthData.map(([name]) => name), datasets: [{ label: performanceLabel, data: monthData.map(([, value]) => value[performanceMetric]), borderColor: '#138f84', backgroundColor: '#16a39433', pointRadius: 2, tension: .32 }] }, options: { ...baseOptions(), plugins: { ...baseOptions().plugins, legend: { display: false } } } });
+    renderMonthlyGraph('.trend-wrap', 'showgraph-performance-bars', monthData.map(([month, values]) => [month, values[performanceMetric]]), formatPerformanceMetric, performanceLabel);
     const monthlyRevenue = monthData.reduce((sum, [, month]) => sum + month.revenue, 0);
     const monthlyQuantity = monthData.reduce((sum, [, month]) => sum + month.quantity, 0);
     const monthlyTransactions = monthData.reduce((sum, [, month]) => sum + month.transactions, 0);
@@ -435,58 +471,71 @@
     document.getElementById('monthly-sales-total').innerHTML = monthData.length ? `<tr><th>Total</th><th class="numeric">${inr(monthlyRevenue)}</th><th class="numeric">${monthlyQuantity.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</th><th class="numeric">${monthlyTransactions.toLocaleString('en-IN')}</th></tr>` : '';
 
     const productRecords = records.filter((record) => record.product);
-    const productTotals = aggregate(productRecords, 'product', metric);
+    const productMetric = metricFor('products', 'quantity');
+    const productLabel = metricLabelFor(productMetric);
+    const formatProductMetric = formatFor(productMetric);
+    const productTotals = aggregate(productRecords, 'product', productMetric);
     const productRevenueTotals = aggregate(productRecords, 'product', 'revenue');
     const productRevenue = productRevenueTotals.reduce((sum, [, value]) => sum + value, 0);
     const productQuantity = Object.fromEntries(aggregate(productRecords, 'product', 'quantity'));
     const productPage = pageEntries(productTotals, 'products');
     const topProducts = productPage.items;
-    document.querySelector('#products .product-analytics-panel h2').textContent = `Products by ${metricLabel.toLowerCase()}`;
+    document.querySelector('#products .product-analytics-panel h2').textContent = `Products by ${metricHeadingLabelFor(productMetric)}`;
+    document.getElementById('product-chart').setAttribute('aria-label', `Products by ${productLabel.toLowerCase()} chart`);
     document.querySelector('#products .product-analytics-panel .chart-legend').style.display = 'none';
-    render('product-chart', { type: 'bar', data: { labels: topProducts.map(([name]) => name), datasets: [{ label: metricLabel, data: topProducts.map(([, value]) => value), backgroundColor: metric === 'quantity' ? '#477cf0' : '#ccebe6', borderRadius: 4, maxBarThickness: 15, xAxisID: 'x' }] }, options: { ...baseOptions('y'), plugins: { ...baseOptions('y').plugins, tooltip: { ...baseOptions('y').plugins.tooltip, callbacks: { label: (c) => ` ${metricLabel} ${formatMetric(c.parsed.x)}` } } }, scales: horizontalAxes() } });
-    const productAxisFormat = metric === 'quantity' ? (value)=>compact(value) : (value)=>`₹${compact(value)}`;
-    renderProductColumns('product-chart', 'showgraph-product-bars', topProducts, formatMetric, metricLabel, productAxisFormat);
+    render('product-chart', { type: 'bar', data: { labels: topProducts.map(([name]) => name), datasets: [{ label: productLabel, data: topProducts.map(([, value]) => value), backgroundColor: productMetric === 'quantity' ? '#477cf0' : '#ccebe6', borderRadius: 4, maxBarThickness: 15, xAxisID: 'x' }] }, options: { ...baseOptions('y'), plugins: { ...baseOptions('y').plugins, tooltip: { ...baseOptions('y').plugins.tooltip, callbacks: { label: (c) => ` ${productLabel} ${formatProductMetric(c.parsed.x)}` } } }, scales: horizontalAxes() } });
+    const productAxisFormat = productMetric === 'quantity' ? (value)=>compact(value) : (value)=>`₹${compact(value)}`;
+    renderProductColumns('product-chart', 'showgraph-product-bars', topProducts, formatProductMetric, productLabel, productAxisFormat);
     const productQuantityTotal = Object.values(productQuantity).reduce((sum, value) => sum + value, 0);
     const monthlyProductHead = document.getElementById('product-revenue-head');
     if (monthlyProductHead) {
+      const productTableMetric = productMetric;
+      const productTableLabel = productLabel;
+      const productTableRows = aggregate(productRecords, 'product', productTableMetric);
+      const productTableTotal = productTableRows.reduce((sum, [, value]) => sum + value, 0);
       const productMonths = monthlySales(records).map(([month]) => month);
-      const productMonthRevenue = new Map();
+      const productMonthValues = new Map();
       const productMonthTotals = new Map(productMonths.map((month) => [month, 0]));
       for (const record of productRecords) {
         if (!record.month) continue;
         const productKey = nameKey(record.product);
-        if (!productMonthRevenue.has(productKey)) productMonthRevenue.set(productKey, new Map());
-        const value = Number(record.revenue) || 0;
-        const monthValues = productMonthRevenue.get(productKey);
+        if (!productMonthValues.has(productKey)) productMonthValues.set(productKey, new Map());
+        const value = Number(record[productTableMetric]) || 0;
+        const monthValues = productMonthValues.get(productKey);
         monthValues.set(record.month, (monthValues.get(record.month) || 0) + value);
         productMonthTotals.set(record.month, (productMonthTotals.get(record.month) || 0) + value);
       }
-      monthlyProductHead.innerHTML = `<tr><th>Product</th><th class="numeric">Total sales value</th>${productMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
-      document.getElementById('product-revenue-rows').innerHTML = productRevenueTotals.map(([name, total]) => {
-        const monthValues = productMonthRevenue.get(nameKey(name)) || new Map();
-        return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${inr(total)}</td>${productMonths.map((month) => `<td class="numeric amount-cell">${inr(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
+      document.querySelector('#products .product-table-heading h3').textContent = `Product ${metricHeadingLabelFor(productMetric)} details`;
+      document.querySelector('#products .product-table-heading span').textContent = `All products · highest ${productLabel.toLowerCase()} first`;
+      document.querySelector('#products .product-revenue-table').setAttribute('aria-label', `Monthly product ${productLabel.toLowerCase()}`);
+      monthlyProductHead.innerHTML = `<tr><th>Product</th><th class="numeric">Total ${productTableLabel.toLowerCase()}</th>${productMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+      document.getElementById('product-revenue-rows').innerHTML = productTableRows.map(([name, total]) => {
+        const monthValues = productMonthValues.get(nameKey(name)) || new Map();
+        return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${formatHomepageTableMetric(total, productTableMetric)}</td>${productMonths.map((month) => `<td class="numeric amount-cell">${formatHomepageTableMetric(monthValues.get(month) || 0, productTableMetric)}</td>`).join('')}</tr>`;
       }).join('') || `<tr><td colspan="${productMonths.length + 2}" class="empty-cell">No product sales match this selection.</td></tr>`;
-      document.getElementById('product-revenue-total').innerHTML = productRevenueTotals.length ? `<tr><th>Total</th><th class="numeric">${inr(productRevenue)}</th>${productMonths.map((month) => `<th class="numeric">${inr(productMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
+      document.getElementById('product-revenue-total').innerHTML = productTableRows.length ? `<tr><th>Total</th><th class="numeric">${formatHomepageTableMetric(productTableTotal, productTableMetric)}</th>${productMonths.map((month) => `<th class="numeric">${formatHomepageTableMetric(productMonthTotals.get(month) || 0, productTableMetric)}</th>`).join('')}</tr>` : '';
     } else {
       document.getElementById('product-revenue-rows').innerHTML = productTotals.map(([name], index) => { const revenue = productRevenueTotals.find(([product]) => product === name)?.[1] || 0; return `<tr><td class="numeric rank-cell">${(index + 1).toLocaleString('en-IN')}</td><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${inr(revenue)}</td><td class="numeric">${Number(productQuantity[name] || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td><td class="numeric"><span class="share-pill">${productRevenue ? (revenue / productRevenue * 100).toFixed(1) : '0.0'}%</span></td></tr>`; }).join('') || '<tr><td colspan="5" class="empty-cell">No product sales match this selection.</td></tr>';
       document.getElementById('product-revenue-total').innerHTML = productTotals.length ? `<tr><th></th><th>Total</th><th class="numeric">${inr(productRevenue)}</th><th class="numeric">${productQuantityTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</th><th class="numeric">${productRevenue ? '100.0%' : '0.0%'}</th></tr>` : '';
     }
 
-    document.querySelector('#products .category-mix-panel h2').textContent = `Category ${metricLabel.toLowerCase()}`;
-    document.querySelector('#products .category-mix-panel .panel-note').textContent = `MONTHLY ${metricLabel.toUpperCase()} BY CATEGORY`;
-    const categories = aggregate(records.filter((record) => record.category), 'category', metric);
-    const categoryRevenue = categories.reduce((sum, [, value]) => sum + value, 0);
-    const totalCategoryMetric = records.reduce((sum, record) => sum + (Number(record[metric]) || 0), 0);
-    const allMonthMetricTotals = new Map(monthData.map(([month, totals]) => [month, Number(totals[metric]) || 0]));
-    const mixLabel = metric === 'quantity' ? 'quantity' : 'sales';
+    const categoryMetric = metricFor('category', 'quantity');
+    const categoryLabel = metricLabelFor(categoryMetric);
+    const formatCategoryMetric = formatFor(categoryMetric);
+    document.querySelector('#products .category-mix-panel h2').textContent = `Category ${metricHeadingLabelFor(categoryMetric)}`;
+    document.querySelector('#products .category-mix-panel .panel-note').textContent = `MONTHLY ${categoryLabel.toUpperCase()} BY CATEGORY`;
+    const categories = aggregate(records.filter((record) => record.category), 'category', categoryMetric);
+    const totalCategoryMetric = records.reduce((sum, record) => sum + (Number(record[categoryMetric]) || 0), 0);
+    const allMonthMetricTotals = new Map(monthData.map(([month, totals]) => [month, Number(totals[categoryMetric]) || 0]));
+    const mixLabel = categoryMetric === 'quantity' ? 'quantity' : 'sales';
     const categoryMonths = monthlySales(records).map(([month]) => month);
-    const categoryMonthTotals = new Map(categoryMonths.map((month) => [month, 0]));
     const categoryMonthRevenue = new Map();
+    const categoryMonthTotals = new Map(categoryMonths.map((month) => [month, 0]));
     for (const record of records) {
       if (!record.category || !record.month) continue;
       const categoryKey = nameKey(record.category);
       if (!categoryMonthRevenue.has(categoryKey)) categoryMonthRevenue.set(categoryKey, new Map());
-      const revenue = Number(record[metric]) || 0;
+      const revenue = Number(record[categoryMetric]) || 0;
       const monthRevenue = categoryMonthRevenue.get(categoryKey);
       monthRevenue.set(record.month, (monthRevenue.get(record.month) || 0) + revenue);
       categoryMonthTotals.set(record.month, (categoryMonthTotals.get(record.month) || 0) + revenue);
@@ -499,15 +548,17 @@
       const bValue = categoryRankBy === 'month' ? categoryMonthRevenue.get(nameKey(b[0]))?.get(categoryRankMonth) || 0 : b[1];
       return bValue - aValue;
     });
-    document.getElementById('category-month-head').innerHTML = `<tr><th>Category</th><th class="numeric">Total ${metricLabel.toLowerCase()}</th>${categoryMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
-    document.getElementById('category-contribution-rows').innerHTML = categoryTableRows.map(([name, revenue], index) => {
+    document.getElementById('category-month-head').innerHTML = `<tr><th>Category</th><th class="numeric">Total ${categoryLabel.toLowerCase()}</th>${categoryMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+    document.querySelector('#products .category-contribution-table').setAttribute('aria-label', `Category ${categoryLabel.toLowerCase()} by month`);
+    document.getElementById('category-contribution-rows').innerHTML = categoryTableRows.map(([name, total], index) => {
       const monthValues = categoryMonthRevenue.get(nameKey(name)) || new Map();
-      return `<tr><td><span class="category-name"><i style="--category-color:${palette[index % palette.length]}"></i>${escapeHtml(name)}</span></td><td class="numeric amount-cell">${formatMetric(revenue)}</td>${categoryMonths.map((month) => `<td class="numeric amount-cell">${formatMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
+      return `<tr><td><span class="category-name"><i style="--category-color:${palette[index % palette.length]}"></i>${escapeHtml(name)}</span></td><td class="numeric amount-cell">${formatCategoryMetric(total)}</td>${categoryMonths.map((month) => `<td class="numeric amount-cell">${formatCategoryMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
     }).join('') || `<tr><td colspan="${categoryMonths.length + 2}" class="empty-cell">No category sales match this selection.</td></tr>`;
-    document.getElementById('category-contribution-total').innerHTML = categories.length ? `<tr><th>Total</th><th class="numeric">${formatMetric(categoryRevenue)}</th>${categoryMonths.map((month) => `<th class="numeric">${formatMetric(categoryMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
+    document.getElementById('category-contribution-total').innerHTML = categories.length ? `<tr><th>Total</th><th class="numeric">${formatCategoryMetric(categories.reduce((sum, [, value]) => sum + value, 0))}</th>${categoryMonths.map((month) => `<th class="numeric">${formatCategoryMetric(categoryMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
     const categoryTrendGrid = document.getElementById('category-chart');
     if (categoryTrendGrid) {
-      document.querySelector('.category-mix-panel .panel-note').textContent = `MONTHLY ${metricLabel.toUpperCase()} BY CATEGORY`;
+      categoryTrendGrid.setAttribute('aria-label', `Monthly ${categoryLabel.toLowerCase()} trends by category`);
+      document.querySelector('.category-mix-panel .panel-note').textContent = `MONTHLY ${categoryLabel.toUpperCase()} BY CATEGORY`;
       const trendPage = pageEntries(categoryTableRows, 'category-trends', 10);
       categoryTrendGrid.innerHTML = trendPage.items.map(([name, total], index) => {
         const values = categoryMonths.map((month) => categoryMonthRevenue.get(nameKey(name))?.get(month) || 0);
@@ -527,127 +578,149 @@
           const x = pad + pointIndex * (width - pad * 2) / Math.max(1, values.length - 1);
           const y = height - pad - ((value - low) / (high - low)) * (height - pad * 2);
           const isLatest = pointIndex === values.length - 1;
-          return `${isLatest ? `<circle cx="${x}" cy="${y}" r="7" fill="${color}" fill-opacity=".16"></circle>` : ''}<circle tabindex="0" data-chart-tooltip="true" data-tooltip-title="${escapeHtml(name)} · ${escapeHtml(categoryMonths[pointIndex] || '')}" data-tooltip-value="${escapeHtml(formatMetric(value))}" cx="${x}" cy="${y}" r="${isLatest ? 5 : 3.5}" fill="#fff" stroke="${color}" stroke-width="${isLatest ? 2.5 : 1.8}"><title>${escapeHtml(categoryMonths[pointIndex] || '')}: ${formatMetric(value)}</title></circle>`;
+          return `${isLatest ? `<circle cx="${x}" cy="${y}" r="7" fill="${color}" fill-opacity=".16"></circle>` : ''}<circle tabindex="0" data-chart-tooltip="true" data-tooltip-title="${escapeHtml(name)} · ${escapeHtml(categoryMonths[pointIndex] || '')}" data-tooltip-value="${escapeHtml(formatCategoryMetric(value))}" cx="${x}" cy="${y}" r="${isLatest ? 5 : 3.5}" fill="#fff" stroke="${color}" stroke-width="${isLatest ? 2.5 : 1.8}"><title>${escapeHtml(categoryMonths[pointIndex] || '')}: ${formatCategoryMetric(value)}</title></circle>`;
         }).join('');
         const rankedValue = categoryRankBy === 'month' ? categoryMonthRevenue.get(nameKey(name))?.get(categoryRankMonth) || 0 : total;
         const shareTotal = categoryRankBy === 'month' ? allMonthMetricTotals.get(categoryRankMonth) || 0 : totalCategoryMetric;
         const share = shareTotal > 0 ? (rankedValue / shareTotal) * 100 : 0;
         const gradientId = `category-area-${index}`;
-        return `<article class="category-trend-card" role="listitem" style="--category-color:${color}" tabindex="0" data-chart-tooltip="true" data-tooltip-title="${escapeHtml(name)}" data-tooltip-value="${escapeHtml(metricLabel)} ${escapeHtml(formatMetric(rankedValue))} · ${share.toFixed(1)}% of total ${mixLabel}"><div class="category-trend-card-heading"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><span>${share.toFixed(1)}% of ${mixLabel}</span></div><div class="category-trend-card-value"><span>${escapeHtml(metricLabel)}</span><strong>${formatMetric(rankedValue)}</strong></div><svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(name)} monthly ${metricLabel.toLowerCase()} trend"><defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity=".24"></stop><stop offset="100%" stop-color="${color}" stop-opacity=".015"></stop></linearGradient></defs>${guides}<polygon points="${areaPoints}" fill="url(#${gradientId})"></polygon><polyline points="${points.join(' ')}" fill="none" stroke="${color}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"></polyline>${pointMarks}</svg><div class="category-trend-card-axis"><span>${escapeHtml(categoryMonths[0] || 'No month data')}</span><span>${escapeHtml(categoryMonths.at(-1) || '')}</span></div></article>`;
+        return `<article class="category-trend-card" role="listitem" style="--category-color:${color}" tabindex="0" data-chart-tooltip="true" data-tooltip-title="${escapeHtml(name)}" data-tooltip-value="${escapeHtml(categoryLabel)} ${escapeHtml(formatCategoryMetric(rankedValue))} · ${share.toFixed(1)}% of total ${mixLabel}"><div class="category-trend-card-heading"><strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><span>${share.toFixed(1)}% of ${mixLabel}</span></div><div class="category-trend-card-value"><span>${escapeHtml(categoryLabel)}</span><strong>${formatCategoryMetric(rankedValue)}</strong></div><svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(name)} monthly ${categoryLabel.toLowerCase()} trend"><defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity=".24"></stop><stop offset="100%" stop-color="${color}" stop-opacity=".015"></stop></linearGradient></defs>${guides}<polygon points="${areaPoints}" fill="url(#${gradientId})"></polygon><polyline points="${points.join(' ')}" fill="none" stroke="${color}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"></polyline>${pointMarks}</svg><div class="category-trend-card-axis"><span>${escapeHtml(categoryMonths[0] || 'No month data')}</span><span>${escapeHtml(categoryMonths.at(-1) || '')}</span></div></article>`;
       }).join('') || '<div class="empty-cell">No category trend data for this selection.</div>';
       bindChartTooltip(categoryTrendGrid);
     }
 
+    const customerMetric = metricFor('customers', 'revenue');
+    const customerLabel = metricLabelFor(customerMetric);
+    const formatCustomerMetric = formatFor(customerMetric);
     const customerMonthsAll = monthlySales(records).map(([month]) => month);
-    const customerMonthTotals = new Map(customerMonthsAll.map((month) => [month, 0]));
     const allCustomerMonthRevenue = new Map();
     for (const record of records) {
       if (!record.customer || !record.month) continue;
       const customerKey = nameKey(record.customer);
       if (!allCustomerMonthRevenue.has(customerKey)) allCustomerMonthRevenue.set(customerKey, new Map());
-      const revenue = Number(record[metric]) || 0;
+      const revenue = Number(record[customerMetric]) || 0;
       const monthValues = allCustomerMonthRevenue.get(customerKey);
       monthValues.set(record.month, (monthValues.get(record.month) || 0) + revenue);
-      customerMonthTotals.set(record.month, (customerMonthTotals.get(record.month) || 0) + revenue);
     }
     if (customerRankMonth && !customerMonthsAll.includes(customerRankMonth)) customerRankMonth = '';
     if (customerRankBy === 'month' && !customerRankMonth) customerRankMonth = customerMonthsAll.at(-1) || '';
     renderRevenueSortControls('customer', customerRankBy, customerRankMonth, customerMonthsAll);
-    const customerTableRows = aggregate(records.filter((record) => record.customer), 'customer', metric).sort((a, b) => {
+    const customerTableRows = aggregate(records.filter((record) => record.customer), 'customer', customerMetric).sort((a, b) => {
       const aValue = customerRankBy === 'month' ? allCustomerMonthRevenue.get(nameKey(a[0]))?.get(customerRankMonth) || 0 : a[1];
       const bValue = customerRankBy === 'month' ? allCustomerMonthRevenue.get(nameKey(b[0]))?.get(customerRankMonth) || 0 : b[1];
       return bValue - aValue;
     });
     const topCustomerPage = pageEntries(customerTableRows, 'top-customers');
     const topCustomers = topCustomerPage.items;
-    document.querySelector('#customers h2').textContent = `Customers by ${metricLabel.toLowerCase()}`;
-    document.querySelector('#customers .customer-table-heading h3').textContent = `Customer ${metricLabel.toLowerCase()} by month`;
-    document.querySelector('#customers .customer-chart-card:first-child h3').textContent = `Top customers by ${metricLabel.toLowerCase()}`;
-    document.querySelector('#customers .customer-chart-card:nth-child(2) h3').textContent = `Monthly ${metricLabel.toLowerCase()} trends`;
+    document.querySelector('#customers h2').textContent = `Customers by ${metricHeadingLabelFor(customerMetric)}`;
+    document.querySelector('#customers .panel-note').textContent = `${customerLabel.toUpperCase()} BY CUSTOMER AND MONTH`;
+    document.querySelector('#customers .customer-table-heading h3').textContent = `Customer ${metricHeadingLabelFor(customerMetric)} by month`;
+    document.querySelector('#customers .customer-chart-card:first-child h3').textContent = `Top customers by ${metricHeadingLabelFor(customerMetric)}`;
+    document.querySelector('#customers .customer-chart-card:nth-child(2) h3').textContent = `Monthly ${metricHeadingLabelFor(customerMetric)} trends`;
+    document.getElementById('customer-revenue-chart').setAttribute('aria-label', `Top customers by ${customerLabel.toLowerCase()}`);
+    document.getElementById('customer-monthly-chart').setAttribute('aria-label', `Monthly ${customerLabel.toLowerCase()} trends for customers`);
     const topCustomerValues = topCustomers.map(([name, total]) => customerRankBy === 'month' ? allCustomerMonthRevenue.get(nameKey(name))?.get(customerRankMonth) || 0 : total);
-    document.querySelector('#customers .customer-chart-card:first-child .customer-chart-heading .chart-pager').setAttribute('aria-label', `Customer ranking pages, ${metricLabel.toLowerCase()}`);
+    document.querySelector('#customers .customer-chart-card:first-child .customer-chart-heading .chart-pager').setAttribute('aria-label', `Customer ranking pages, ${customerLabel.toLowerCase()}`);
     const customerRevenueOptions = baseOptions('y');
-    render('customer-revenue-chart', { type: 'bar', data: { labels: topCustomers.map(([name]) => name), datasets: [{ label: customerRankBy === 'month' ? `${customerRankMonth} ${metricLabel.toLowerCase()}` : `Total ${metricLabel.toLowerCase()}`, data: topCustomerValues, backgroundColor: '#477cf0', borderRadius: 5, maxBarThickness: 22 }] }, options: { ...customerRevenueOptions, scales: horizontalAxes(), plugins: { ...customerRevenueOptions.plugins, tooltip: { ...customerRevenueOptions.plugins.tooltip, callbacks: { label: (context) => ` ${metricLabel} ${formatMetric(context.parsed.x)}` } } } } });
-    const customerTotal = records.reduce((sum, record) => sum + (Number(record[metric]) || 0), 0);
-    renderCustomerBars('customer-revenue-chart', 'showgraph-customer-bars', topCustomers.map(([name], index) => [name, topCustomerValues[index]]), formatMetric, `Top customers by ${metricLabel.toLowerCase()}`, customerTotal);
+    render('customer-revenue-chart', { type: 'bar', data: { labels: topCustomers.map(([name]) => name), datasets: [{ label: customerRankBy === 'month' ? `${customerRankMonth} ${customerLabel.toLowerCase()}` : `Total ${customerLabel.toLowerCase()}`, data: topCustomerValues, backgroundColor: '#477cf0', borderRadius: 5, maxBarThickness: 22 }] }, options: { ...customerRevenueOptions, scales: horizontalAxes(), plugins: { ...customerRevenueOptions.plugins, tooltip: { ...customerRevenueOptions.plugins.tooltip, callbacks: { label: (context) => ` ${customerLabel} ${formatCustomerMetric(context.parsed.x)}` } } } } });
+    const customerTotal = records.reduce((sum, record) => sum + (Number(record[customerMetric]) || 0), 0);
+    renderCustomerBars('customer-revenue-chart', 'showgraph-customer-bars', topCustomers.map(([name], index) => [name, topCustomerValues[index]]), formatCustomerMetric, `Top customers by ${customerLabel.toLowerCase()}`, customerTotal);
 
     const customerTrendPage = pageEntries(customerTableRows, 'customer-trends', 5);
     const topCustomerNames = customerTrendPage.items.map(([name]) => name);
     const topCustomerSet = new Set(topCustomerNames.map(nameKey));
     const customerMonths = monthlySales(records.filter((record) => topCustomerSet.has(nameKey(record.customer))));
     const customerSeries = topCustomerNames.map((name) => ({ name, values: customerMonths.map(([month]) => allCustomerMonthRevenue.get(nameKey(name))?.get(month) || 0) }));
-    const customerAxisFormat = (value) => metric === 'quantity' ? compact(value) : `₹${compact(value)}`;
-    renderCustomerTrend('customer-monthly-chart', 'showgraph-customer-lines', customerMonths.map(([month]) => month), customerSeries, formatMetric, customerAxisFormat, `Monthly ${metricLabel.toLowerCase()} trends for top customers`);
+    const customerAxisFormat = (value) => customerMetric === 'quantity' ? compact(value) : `₹${compact(value)}`;
+    renderCustomerTrend('customer-monthly-chart', 'showgraph-customer-lines', customerMonths.map(([month]) => month), customerSeries, formatCustomerMetric, customerAxisFormat, `Monthly ${customerLabel.toLowerCase()} trends for top customers`);
     const customerTrendOptions = baseOptions();
     render('customer-monthly-chart', { type: 'line', data: { labels: customerMonths.map(([name]) => name), datasets: topCustomerNames.map((name, index) => ({ label: name, data: customerMonths.map(([month]) => allCustomerMonthRevenue.get(nameKey(name))?.get(month) || 0), borderColor: palette[index], backgroundColor: palette[index], pointBackgroundColor: '#fff', pointBorderColor: palette[index], pointBorderWidth: 2, pointRadius: 3, borderWidth: 2, tension: .3 })) }, options: { ...customerTrendOptions, interaction: { mode: 'index', intersect: false }, plugins: { ...customerTrendOptions.plugins, legend: { display: true, position: 'bottom', labels: { boxWidth: 8, boxHeight: 8, color: '#718198', font: { family: 'DM Sans', size: 10 }, usePointStyle: true, pointStyle: 'circle' } } } } });
 
     const customerPage = pageEntries(customerTableRows, 'customers');
-    document.getElementById('customer-month-head').innerHTML = `<tr><th>Customer name</th><th class="numeric">Total ${metricLabel.toLowerCase()}</th>${customerMonthsAll.map((month) => `<th class="numeric">${escapeHtml(month)}</th>`).join('')}</tr>`;
+    document.querySelector('#customers .customer-revenue-table').setAttribute('aria-label', `Customer ${customerLabel.toLowerCase()} by month`);
+    document.getElementById('customer-month-head').innerHTML = `<tr><th>Customer name</th><th class="numeric">Total ${customerLabel.toLowerCase()}</th>${customerMonthsAll.map((month) => `<th class="numeric">${escapeHtml(month)}</th>`).join('')}</tr>`;
     document.getElementById('customer-revenue-rows').innerHTML = customerPage.items.map(([name, total]) => {
       const monthValues = allCustomerMonthRevenue.get(nameKey(name)) || new Map();
-      return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${formatMetric(total)}</td>${customerMonthsAll.map((month) => `<td class="numeric">${formatMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
+      return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${formatCustomerMetric(total)}</td>${customerMonthsAll.map((month) => `<td class="numeric">${formatCustomerMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
     }).join('') || `<tr><td colspan="${customerMonthsAll.length + 2}" class="empty-cell">No customer sales match this selection.</td></tr>`;
-    document.getElementById('customer-revenue-total').innerHTML = customerPage.items.length ? `<tr><th>Page total</th><th class="numeric">${formatMetric(customerPage.items.reduce((sum, [, value]) => sum + value, 0))}</th>${customerMonthsAll.map((month) => `<th class="numeric">${formatMetric(customerPage.items.reduce((sum, [name]) => sum + (allCustomerMonthRevenue.get(nameKey(name))?.get(month) || 0), 0))}</th>`).join('')}</tr>` : '';
+    document.getElementById('customer-revenue-total').innerHTML = customerPage.items.length ? `<tr><th>Page total</th><th class="numeric">${formatCustomerMetric(customerPage.items.reduce((sum, [, value]) => sum + value, 0))}</th>${customerMonthsAll.map((month) => `<th class="numeric">${formatCustomerMetric(customerPage.items.reduce((sum, [name]) => sum + (allCustomerMonthRevenue.get(nameKey(name))?.get(month) || 0), 0))}</th>`).join('')}</tr>` : '';
+    const geographyMetric = metricFor('geography', 'quantity');
+    const geographyLabel = metricLabelFor(geographyMetric);
+    const formatGeographyMetric = formatFor(geographyMetric);
     const states = stateSales(records);
     const stateRevenue = states.reduce((sum, state) => sum + state.revenue, 0);
     const stateQuantity = states.reduce((sum, state) => sum + state.quantity, 0);
     const monthlyStateHead = document.getElementById('state-sales-head');
-    document.querySelector('#geography h2').textContent = `Statewise ${metricLabel.toLowerCase()}`;
-    document.querySelector('#geography .state-chart-card h3').textContent = `${metricLabel} contribution`;
-    document.querySelector('#geography .state-chart-card .customer-chart-heading span').textContent = 'Hover a slice for details';
-    if (monthlyStateHead) document.querySelector('#geography .panel-note').textContent = `MONTHLY ${metricLabel.toUpperCase()} BY STATE`;
-    const stateMetricTotal = states.reduce((sum, state) => sum + state[metric], 0);
-    const statePage = pageEntries([...states].sort((a,b)=>b[metric]-a[metric]).map((state)=>[state.name,state[metric]]),'states');
-    render('state-chart', { type: 'pie', data: { labels: states.map((state) => state.name), datasets: [{ data: states.map((state) => state[metric]), backgroundColor: states.map((state, index) => palette[index % palette.length]), borderColor: '#fff', borderWidth: 3, hoverOffset: 5 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (context) => ` ${context.label}: ${formatMetric(context.parsed)} (${stateMetricTotal ? (context.parsed / stateMetricTotal * 100).toFixed(1) : '0.0'}%)` } } } } });
-    renderDonutGraph('state-chart', 'showgraph-state-bars', statePage.items, formatMetric, `Statewise ${metricLabel.toLowerCase()} contribution`, stateMetricTotal);
+    document.querySelector('#geography h2').textContent = `Statewise ${metricHeadingLabelFor(geographyMetric)}`;
+    document.querySelector('#geography .state-chart-card h3').textContent = `${metricHeadingLabelFor(geographyMetric)} contribution`;
+    document.getElementById('state-chart').setAttribute('aria-label', `Statewise ${geographyLabel.toLowerCase()} contribution chart`);
+    document.querySelector('#geography .state-chart-card .customer-chart-heading span').textContent = 'Known states/UTs only';
+    if (monthlyStateHead) document.querySelector('#geography .panel-note').textContent = `MONTHLY ${geographyLabel.toUpperCase()} BY STATE`;
+    const stateMetricTotal = states.reduce((sum, state) => sum + state[geographyMetric], 0);
+    const stateEntries = [...states].sort((a,b)=>b[geographyMetric]-a[geographyMetric]).map((state)=>[state.name,state[geographyMetric]]);
+    const statePage = pageEntries(stateEntries, 'states');
+    const visibleStateNames = new Set(statePage.items.map(([name]) => nameKey(name)));
+    const otherStatesTotal = stateEntries.filter(([name]) => !visibleStateNames.has(nameKey(name))).reduce((sum, [, value]) => sum + value, 0);
+    const stateChartEntries = otherStatesTotal > 0 ? [...statePage.items, ['Other states', otherStatesTotal]] : statePage.items;
+    render('state-chart', { type: 'pie', data: { labels: states.map((state) => state.name), datasets: [{ data: states.map((state) => state[geographyMetric]), backgroundColor: states.map((state, index) => palette[index % palette.length]), borderColor: '#fff', borderWidth: 3, hoverOffset: 5 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (context) => ` ${context.label}: ${formatGeographyMetric(context.parsed)} (${stateMetricTotal ? (context.parsed / stateMetricTotal * 100).toFixed(1) : '0.0'}%)` } } } } });
+    renderDonutGraph('state-chart', 'showgraph-state-bars', stateChartEntries, formatGeographyMetric, `Statewise ${geographyLabel.toLowerCase()} contribution`, stateMetricTotal, geographyMetric === 'quantity' ? 'QUANTITY TOTAL' : 'SALES VALUE TOTAL');
     if (monthlyStateHead) {
+      const homepageStates = stateSales(records)
+        .sort((a, b) => b[geographyMetric] - a[geographyMetric]);
       const stateMonths = monthData.map(([month]) => month);
-      const stateMonthRevenue = new Map();
+      const stateMonthValues = new Map();
       const stateMonthTotals = new Map(stateMonths.map((month) => [month, 0]));
       for (const record of records) {
-        if (!record.month) continue;
-        const stateKey = nameKey(record.state || 'Unspecified');
-        if (!stateMonthRevenue.has(stateKey)) stateMonthRevenue.set(stateKey, new Map());
-        const value = Number(record.revenue) || 0;
-        const monthValues = stateMonthRevenue.get(stateKey);
+        const stateName = canonicalState(record.state);
+        if (!stateName || !record.month) continue;
+        const stateKey = nameKey(stateName);
+        if (!stateMonthValues.has(stateKey)) stateMonthValues.set(stateKey, new Map());
+        const value = Number(record[geographyMetric]) || 0;
+        const monthValues = stateMonthValues.get(stateKey);
         monthValues.set(record.month, (monthValues.get(record.month) || 0) + value);
         stateMonthTotals.set(record.month, (stateMonthTotals.get(record.month) || 0) + value);
       }
-      monthlyStateHead.innerHTML = `<tr><th>State</th><th class="numeric">Total sales value</th>${stateMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
-      document.getElementById('state-sales-rows').innerHTML = states.map((state) => {
-        const monthValues = stateMonthRevenue.get(nameKey(state.name)) || new Map();
-        return `<tr><td><span class="state-name"><i style="--state-color:${palette[states.indexOf(state) % palette.length]}"></i>${escapeHtml(state.name)}</span></td><td class="numeric amount-cell">${inr(state.revenue)}</td>${stateMonths.map((month) => `<td class="numeric amount-cell">${inr(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
+      monthlyStateHead.innerHTML = `<tr><th>State</th><th class="numeric">Total ${geographyLabel.toLowerCase()}</th>${stateMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+      document.querySelector('#geography .state-sales-table').setAttribute('aria-label', `Monthly state ${geographyLabel.toLowerCase()}`);
+      document.getElementById('state-sales-rows').innerHTML = homepageStates.map((state, index) => {
+        const monthValues = stateMonthValues.get(nameKey(state.name)) || new Map();
+        return `<tr><td><span class="state-name"><i style="--state-color:${palette[index % palette.length]}"></i>${escapeHtml(state.name)}</span></td><td class="numeric amount-cell">${formatGeographyMetric(state[geographyMetric])}</td>${stateMonths.map((month) => `<td class="numeric amount-cell">${formatGeographyMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
       }).join('') || `<tr><td colspan="${stateMonths.length + 2}" class="empty-cell">No state sales match this selection.</td></tr>`;
-      document.getElementById('state-sales-total').innerHTML = states.length ? `<tr><th>Total</th><th class="numeric">${inr(stateRevenue)}</th>${stateMonths.map((month) => `<th class="numeric">${inr(stateMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
+      document.getElementById('state-sales-total').innerHTML = homepageStates.length ? `<tr><th>Total</th><th class="numeric">${formatGeographyMetric(homepageStates.reduce((sum, state) => sum + state[geographyMetric], 0))}</th>${stateMonths.map((month) => `<th class="numeric">${formatGeographyMetric(stateMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
     } else {
       document.getElementById('state-sales-rows').innerHTML = states.map((state, index) => `<tr><td><span class="state-name"><i style="--state-color:${palette[index % palette.length]}"></i>${escapeHtml(state.name)}</span></td><td class="numeric amount-cell">${inr(state.revenue)}</td><td class="numeric">${state.quantity.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td><td class="numeric"><span class="share-pill">${stateRevenue ? (state.revenue / stateRevenue * 100).toFixed(1) : '0.0'}%</span></td></tr>`).join('') || '<tr><td colspan="4" class="empty-cell">No state sales match this selection.</td></tr>';
       document.getElementById('state-sales-total').innerHTML = states.length ? `<tr><th>Total</th><th class="numeric">${inr(stateRevenue)}</th><th class="numeric">${stateQuantity.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</th><th class="numeric">${stateRevenue ? '100.0%' : '0.0%'}</th></tr>` : '';
     }
     const monthlyTeamHead = document.getElementById('team-sales-head');
-    document.querySelector('#team h2').textContent = `Salesperson ${metricLabel.toLowerCase()}`;
-    const people = pageEntries(aggregate(records.filter((record) => record.salesperson), 'salesperson', metric), 'salespeople', 6).items;
-    renderSalespersonColumns('salesperson-chart', 'showgraph-salesperson-bars', people, formatMetric, `${metricLabel} by salesperson`);
+    const teamMetric = metricFor('salespeople', 'quantity');
+    const teamLabel = metricLabelFor(teamMetric);
+    const formatTeamMetric = formatFor(teamMetric);
+    document.querySelector('#team h2').textContent = `Salesperson ${metricHeadingLabelFor(teamMetric)}`;
+    document.getElementById('salesperson-chart').setAttribute('aria-label', `Salesperson ${teamLabel.toLowerCase()} chart`);
+    const people = pageEntries(aggregate(records.filter((record) => record.salesperson), 'salesperson', teamMetric), 'salespeople', 6).items;
+    renderSalespersonColumns('salesperson-chart', 'showgraph-salesperson-bars', people, formatTeamMetric, `${teamLabel} by salesperson`);
     if (monthlyTeamHead) {
       const teamMonths = monthData.map(([month]) => month);
-      const teamRows = aggregate(records.filter((record) => record.salesperson), 'salesperson', 'revenue');
+      const teamRows = aggregate(records.filter((record) => record.salesperson), 'salesperson', teamMetric);
       const teamMonthValues = new Map();
       const teamMonthTotals = new Map(teamMonths.map((month) => [month, 0]));
       for (const record of records) {
         if (!record.salesperson || !record.month) continue;
         const salespersonKey = nameKey(record.salesperson);
         if (!teamMonthValues.has(salespersonKey)) teamMonthValues.set(salespersonKey, new Map());
-        const value = Number(record.revenue) || 0;
+        const value = Number(record[teamMetric]) || 0;
         const monthValues = teamMonthValues.get(salespersonKey);
         monthValues.set(record.month, (monthValues.get(record.month) || 0) + value);
         teamMonthTotals.set(record.month, (teamMonthTotals.get(record.month) || 0) + value);
       }
-      document.querySelector('#team .panel-note').textContent = `HOVER A BAR FOR ${metricLabel.toUpperCase()}`;
-      monthlyTeamHead.innerHTML = `<tr><th>Salesperson</th><th class="numeric">Total sales value</th>${teamMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+      document.querySelector('#team .panel-note').textContent = `HOVER A BAR FOR ${teamLabel.toUpperCase()}`;
+      monthlyTeamHead.innerHTML = `<tr><th>Salesperson</th><th class="numeric">Total ${teamLabel.toLowerCase()}</th>${teamMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+      document.querySelector('#team .team-sales-table').setAttribute('aria-label', `Monthly salesperson ${teamLabel.toLowerCase()}`);
       document.getElementById('team-sales-rows').innerHTML = teamRows.map(([name, total]) => {
         const monthValues = teamMonthValues.get(nameKey(name)) || new Map();
-        return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${inr(total)}</td>${teamMonths.map((month) => `<td class="numeric amount-cell">${inr(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
+        return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${formatTeamMetric(total)}</td>${teamMonths.map((month) => `<td class="numeric amount-cell">${formatTeamMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
       }).join('') || `<tr><td colspan="${teamMonths.length + 2}" class="empty-cell">No salesperson sales match this selection.</td></tr>`;
-      document.getElementById('team-sales-total').innerHTML = teamRows.length ? `<tr><th>Total</th><th class="numeric">${inr(teamRows.reduce((sum, [, value]) => sum + value, 0))}</th>${teamMonths.map((month) => `<th class="numeric">${inr(teamMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
+      document.getElementById('team-sales-total').innerHTML = teamRows.length ? `<tr><th>Total</th><th class="numeric">${formatTeamMetric(teamRows.reduce((sum, [, value]) => sum + value, 0))}</th>${teamMonths.map((month) => `<th class="numeric">${formatTeamMetric(teamMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
     }
     const cityMonthSelect = document.getElementById('city-month-filter');
     if (cityMonthSelect) {
@@ -664,38 +737,45 @@
       }
     }
     const cityRecords = records.filter((record) => record.city && (!selectedCityMonth || record.month === selectedCityMonth));
-    const cityPage = pageEntries(aggregate(cityRecords, 'city', metric), 'cities');
-    const cityTotal = records.filter((record) => !selectedCityMonth || record.month === selectedCityMonth).reduce((sum, row) => sum + (Number(row[metric]) || 0), 0);
+    const cityMetric = metricFor('cities', 'quantity');
+    const cityLabel = metricLabelFor(cityMetric);
+    const formatCityMetric = formatFor(cityMetric);
+    const cityPage = pageEntries(aggregate(cityRecords, 'city', cityMetric), 'cities');
+    const cityTotal = records.filter((record) => !selectedCityMonth || record.month === selectedCityMonth).reduce((sum, row) => sum + (Number(row[cityMetric]) || 0), 0);
     const monthlyCityHead = document.getElementById('city-sales-head');
-    document.querySelector('#team .city-panel h2').textContent = `Cities by ${metricLabel.toLowerCase()}`;
-    renderCityTreemap('city-chart', 'showgraph-city-bars', cityPage.items, formatMetric, `Cities by ${metricLabel.toLowerCase()}`, cityTotal);
-    document.getElementById('city-list').innerHTML = cityPage.items.map(([name, value], i) => `<div class="rank-row"><span class="rank-index">${cityPage.offset + i + 1}</span><span class="rank-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span><span class="rank-value">${formatMetric(value)}<small class="rank-share">${cityTotal ? (value / cityTotal * 100).toFixed(1) : '0.0'}% of selected ${metricLabel.toLowerCase()}</small></span></div>`).join('') || '<div class="empty-cell">No city data</div>';
+    document.querySelector('#team .city-panel h2').textContent = `Cities by ${metricHeadingLabelFor(cityMetric)}`;
+    document.getElementById('city-chart').setAttribute('aria-label', `Cities by ${cityLabel.toLowerCase()} chart`);
+    renderCityTreemap('city-chart', 'showgraph-city-bars', cityPage.items, formatCityMetric, `Cities by ${cityLabel.toLowerCase()}`, cityTotal);
+    document.getElementById('city-list').innerHTML = cityPage.items.map(([name, value], i) => `<div class="rank-row"><span class="rank-index">${cityPage.offset + i + 1}</span><span class="rank-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span><span class="rank-value">${formatCityMetric(value)}<small class="rank-share">${cityTotal ? (value / cityTotal * 100).toFixed(1) : '0.0'}% of selected ${cityLabel.toLowerCase()}</small></span></div>`).join('') || '<div class="empty-cell">No city data</div>';
     if (monthlyCityHead) {
       const cityMonths = monthData.map(([month]) => month);
-      const cityRows = aggregate(records.filter((record) => record.city), 'city', 'revenue');
+      const cityRows = aggregate(records.filter((record) => record.city), 'city', cityMetric);
       const cityMonthValues = new Map();
       const cityMonthTotals = new Map(cityMonths.map((month) => [month, 0]));
       for (const record of records) {
         if (!record.city || !record.month) continue;
         const cityKey = nameKey(record.city);
         if (!cityMonthValues.has(cityKey)) cityMonthValues.set(cityKey, new Map());
-        const value = Number(record.revenue) || 0;
+        const value = Number(record[cityMetric]) || 0;
         const monthValues = cityMonthValues.get(cityKey);
         monthValues.set(record.month, (monthValues.get(record.month) || 0) + value);
         cityMonthTotals.set(record.month, (cityMonthTotals.get(record.month) || 0) + value);
       }
-      monthlyCityHead.innerHTML = `<tr><th>City</th><th class="numeric">Total sales value</th>${cityMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+      monthlyCityHead.innerHTML = `<tr><th>City</th><th class="numeric">Total ${cityLabel.toLowerCase()}</th>${cityMonths.map((month) => `<th class="numeric month-group">${escapeHtml(month)}</th>`).join('')}</tr>`;
+      document.querySelector('#team .city-sales-table').setAttribute('aria-label', `Monthly city ${cityLabel.toLowerCase()}`);
       document.getElementById('city-sales-rows').innerHTML = cityRows.map(([name, total]) => {
         const monthValues = cityMonthValues.get(nameKey(name)) || new Map();
-        return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${inr(total)}</td>${cityMonths.map((month) => `<td class="numeric amount-cell">${inr(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
+        return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${formatCityMetric(total)}</td>${cityMonths.map((month) => `<td class="numeric amount-cell">${formatCityMetric(monthValues.get(month) || 0)}</td>`).join('')}</tr>`;
       }).join('') || `<tr><td colspan="${cityMonths.length + 2}" class="empty-cell">No city sales match this selection.</td></tr>`;
-      document.getElementById('city-sales-total').innerHTML = cityRows.length ? `<tr><th>Total</th><th class="numeric">${inr(cityRows.reduce((sum, [, value]) => sum + value, 0))}</th>${cityMonths.map((month) => `<th class="numeric">${inr(cityMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
+      document.getElementById('city-sales-total').innerHTML = cityRows.length ? `<tr><th>Total</th><th class="numeric">${formatCityMetric(cityRows.reduce((sum, [, value]) => sum + value, 0))}</th>${cityMonths.map((month) => `<th class="numeric">${formatCityMetric(cityMonthTotals.get(month) || 0)}</th>`).join('')}</tr>` : '';
     }
   }
   function renderRevenueSortControls(key, rankBy, month, months) {
     const container = document.querySelector(`[data-revenue-controls="${key}"]`);
     if (!container) return;
-    const metricLabel = window.DashboardFilters.read().showBy === 'quantity' ? 'quantity' : 'sales value';
+    const metricKey = key === 'customer' ? 'customers' : key;
+    const fallbackMetric = key === 'customer' ? 'revenue' : 'quantity';
+    const metricLabel = (document.querySelector(`[data-show-by="${metricKey}"]`)?.value || fallbackMetric) === 'quantity' ? 'quantity' : 'sales value';
     container.innerHTML = `<label>Rank by<select data-revenue-rank-by="${key}"><option value="overall"${rankBy === 'overall' ? ' selected' : ''}>Total ${metricLabel} (all months)</option><option value="month"${rankBy === 'month' ? ' selected' : ''}>Monthly ${metricLabel}</option></select></label><label>Month<select data-revenue-rank-month="${key}"${rankBy === 'overall' ? ' disabled' : ''}>${months.map((name) => `<option value="${escapeHtml(name)}"${month === name ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label><button type="button" class="revenue-sort-apply" data-revenue-sort-apply="${key}">${rankBy === 'overall' ? `Sort by total ${metricLabel}` : `Sort by selected month ${metricLabel}`}</button>`;
   }
   function escapeHtml(text) { return String(text).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }

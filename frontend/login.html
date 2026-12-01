@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142b49">
+  <title>Sign in | Delight Sales Data</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/login.css?v=access-v1">
+  <script src="/js/login.js?v=access-v1" defer></script>
+</head>
+<body>
+  <main class="login-shell">
+    <section class="login-card" aria-labelledby="login-title">
+      <a class="login-brand" href="/login" aria-label="Delight Sales Data sign in"><img src="/assets/delight-logo.png" alt="Delight"></a>
+      <p class="login-eyebrow">PRIVATE WORKSPACE</p>
+      <h1 id="login-title">Sign in to sales data</h1>
+      <p class="login-subtitle">Use your assigned account to open your sales dashboard.</p>
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p class="login-error" id="login-error" role="alert" hidden></p>
+        <button id="login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="login-foot">Access is limited to your assigned sales data.</p>
+    </section>
+  </main>
+</body>
+</html>

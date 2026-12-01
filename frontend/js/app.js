@@ -10,30 +10,34 @@
       : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date);
   };
   const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const state = { records: [], page: 1, pageSize: 10, sortDesc: true, search: '', fetchedAt: null };
+  const state = { records: [], page: 1, pageSize: 10, sortDesc: true, search: '', fetchedAt: null, salesTarget: 310000000 };
   const tableToolStates = new WeakMap();
+  const fiscalMonthOrder = ['apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar'];
   let toastTimer;
+  let targetChart;
 
   function ensureTableTools() {
-    if (!document.body.classList.contains('dashboard-page')) return;
-    document.querySelectorAll('.dashboard-page .table-scroll table').forEach((table, index) => {
+    if (!document.body.matches('.dashboard-page, .showgraph-page')) return;
+    const hasTableFilters = document.body.classList.contains('dashboard-page');
+    document.querySelectorAll('.dashboard-page .table-scroll table, .showgraph-page .table-scroll table').forEach((table, index) => {
       const key = `table-${index}`;
+      const monthTable = table.tHead?.rows[0]?.cells[0]?.textContent.trim().toLocaleLowerCase('en-IN') === 'month';
       if (!table.dataset.tableToolKey) table.dataset.tableToolKey = key;
       if (!tableToolStates.has(table)) {
-        tableToolStates.set(table, { query: '', nameOrder: 'az', sortColumn: null, ascending: true });
+        tableToolStates.set(table, { query: '', nameOrder: monthTable ? 'month' : 'az', sortColumn: null, ascending: true });
         const controls = document.createElement('div');
         controls.className = 'table-tools';
         controls.dataset.tableTools = key;
-        controls.innerHTML = '<label class="table-search-filter">Search / filter<input type="search" data-table-search placeholder="Search rows…"></label><label class="table-name-order">Name order<select data-table-name-order><option value="az">A to Z</option><option value="za">Z to A</option></select></label>';
+        controls.innerHTML = `${hasTableFilters ? `<label class="table-search-filter">Search / filter<input type="search" data-table-search placeholder="Search rows…"></label><label class="table-name-order">Name order<select data-table-name-order>${monthTable ? '<option value="month">Apr to Mar</option>' : ''}<option value="az">A to Z</option><option value="za">Z to A</option></select></label>` : ''}<button type="button" class="table-download-button" data-table-download title="Download this table as a CSV file that opens in Excel">Download Excel</button>`;
         table.closest('.table-scroll').before(controls);
       }
       const tableState = tableToolStates.get(table);
       const controls = document.querySelector(`[data-table-tools="${table.dataset.tableToolKey}"]`);
-      if (controls) {
+      if (controls && hasTableFilters) {
         controls.querySelector('[data-table-search]').value = tableState.query;
         controls.querySelector('[data-table-name-order]').value = tableState.nameOrder;
       }
-      table.querySelectorAll('thead th').forEach((header) => {
+      if (hasTableFilters) table.querySelectorAll('thead th').forEach((header) => {
         const label = header.textContent.trim().toLocaleLowerCase('en-IN').replace(/\s+/g, ' ');
         const sortKind = /^(total\s+)?(quantity|qty|units sold)(\s+sold)?$/.test(label)
           ? 'quantity'
@@ -45,8 +49,48 @@
           header.setAttribute('aria-sort', tableState.sortColumn === header.cellIndex ? (tableState.ascending ? 'ascending' : 'descending') : 'none');
         }
       });
-      applyTableTools(table);
+      if (hasTableFilters) applyTableTools(table);
     });
+  }
+  function csvCell(value) {
+    let text = String(value ?? '').replace(/\r?\n/g, ' ').trim();
+    if (/^[=+\-@]/.test(text) && !Number.isFinite(Number(text))) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  function downloadTable(table) {
+    const header = [...(table.tHead?.rows || [])].flatMap((row) => [...row.cells].map((cell) => cell.innerText.trim()));
+    let rows;
+    if (table.querySelector('#transaction-rows')) {
+      const localQuery = tableToolStates.get(table)?.query || '';
+      rows = currentRecords().filter((row) => !localQuery || [
+        row.invoiceNo, row.customer, row.product, row.category, row.state, row.city, row.salesperson,
+        formatDate(row.date), row.quantity === null ? '—' : number(row.quantity),
+        row.revenue === null ? '—' : money(row.revenue)
+      ].some((value) => String(value || '').toLocaleLowerCase('en-IN').includes(localQuery))).map((row) => [
+        row.invoiceNo || '—', formatDate(row.date), row.customer || '—', row.product || '—',
+        row.category || '—', [row.state, row.city].filter(Boolean).join(' / ') || '—',
+        row.salesperson || '—', row.quantity === null ? '—' : number(row.quantity),
+        row.revenue === null ? '—' : money(row.revenue)
+      ]);
+    } else {
+      rows = [...table.tBodies].flatMap((body) => [...body.rows]
+        .filter((row) => !row.hidden && !row.querySelector('.empty-cell'))
+        .map((row) => [...row.cells].map((cell) => cell.innerText.trim())));
+      rows.push(...[...(table.tFoot?.rows || [])].map((row) => [...row.cells].map((cell) => cell.innerText.trim())));
+    }
+    if (!header.length || !rows.length) {
+      showToast('There is no table data to download.');
+      return;
+    }
+    const content = `\ufeff${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    const name = (table.getAttribute('aria-label') || 'section-data').toLocaleLowerCase('en-IN')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section-data';
+    link.href = url;
+    link.download = `delight-sales-data-${name}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function applyTableTools(table) {
     const tableState = tableToolStates.get(table);
@@ -59,6 +103,13 @@
         const left = Number((a.cells[column]?.textContent || '').replace(/[^\d.-]/g, '')) || 0;
         const right = Number((b.cells[column]?.textContent || '').replace(/[^\d.-]/g, '')) || 0;
         return (left - right) * (tableState.ascending ? 1 : -1);
+      });
+    } else if (tableState.nameOrder === 'month') {
+      rows.sort((a, b) => {
+        const left = fiscalMonthOrder.indexOf((a.cells[0]?.textContent || '').trim().toLocaleLowerCase('en-IN').slice(0, 3));
+        const right = fiscalMonthOrder.indexOf((b.cells[0]?.textContent || '').trim().toLocaleLowerCase('en-IN').slice(0, 3));
+        if (left < 0 || right < 0) return left === right ? 0 : left < 0 ? 1 : -1;
+        return left - right;
       });
     } else {
       rows.sort((a, b) => (a.cells[0]?.textContent || '').localeCompare(b.cells[0]?.textContent || '', 'en-IN', { sensitivity: 'base' }) * (tableState.nameOrder === 'az' ? 1 : -1));
@@ -105,6 +156,95 @@
     const chosen = filters.month.length ? filters.month.join(', ') : filters.year.length ? filters.year.join(', ') : (monthlyTotal.size ? 'ALL PERIODS' : 'NO PERIOD');
     $('#period-label').textContent = chosen.toLocaleUpperCase('en-IN');
   }
+  function updateAnnualTarget(rows) {
+    const now = new Date();
+    const currentStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const calendarMonthForRow = (row) => {
+      const dateMonth = String(row.date || '').match(/^\d{4}-(\d{2})/);
+      if (dateMonth) return Number(dateMonth[1]) - 1;
+      const month = String(row.month || '').trim();
+      const numericMonth = month.match(/^(?:\d{4}[-/])?(\d{1,2})$/);
+      if (numericMonth && Number(numericMonth[1]) >= 1 && Number(numericMonth[1]) <= 12) return Number(numericMonth[1]) - 1;
+      const monthName = month.match(/^([a-z]+)/i);
+      return monthName ? monthNames.findIndex((name) => name.toLowerCase().startsWith(monthName[1].slice(0, 3).toLowerCase())) : -1;
+    };
+    const fiscalStartForRow = (row) => {
+      const fiscalYear = String(row.year || '').match(/(\d{4})\s*[-–/]\s*(?:\d{2}|\d{4})\b/);
+      if (fiscalYear) return Number(fiscalYear[1]);
+      const dateYear = String(row.date || '').match(/^(\d{4})-(\d{2})/);
+      if (dateYear) return Number(dateYear[1]) - (Number(dateYear[2]) < 4 ? 1 : 0);
+      const calendarYear = String(row.year || '').match(/\b(\d{4})\b/);
+      if (!calendarYear) return null;
+      const month = calendarMonthForRow(row);
+      return Number(calendarYear[1]) - (month >= 0 && month < 3 ? 1 : 0);
+    };
+    const filteredYears = rows.map(fiscalStartForRow).filter(Number.isFinite);
+    const allYears = state.records.map(fiscalStartForRow).filter(Number.isFinite);
+    const startYear = filteredYears.length ? Math.max(...filteredYears)
+      : allYears.length ? Math.max(...allYears) : currentStartYear;
+    const endYear = startYear + 1;
+    const target = state.salesTarget;
+    const monthLabels = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
+    const monthlyRevenue = Array(monthLabels.length).fill(0);
+    for (const row of rows) {
+      if (fiscalStartForRow(row) !== startYear) continue;
+      const calendarMonth = calendarMonthForRow(row);
+      if (calendarMonth < 0) continue;
+      const monthIndex = (calendarMonth + 9) % 12;
+      monthlyRevenue[monthIndex] += Number(row.revenue) || 0;
+    }
+    let runningRevenue = 0;
+    const cumulativeRevenue = monthlyRevenue.map((value) => (runningRevenue += value));
+    const targetPace = monthLabels.map((_, index) => target * (index + 1) / monthLabels.length);
+    const revenue = monthlyRevenue.reduce((sum, value) => sum + value, 0);
+    const percent = revenue / target * 100;
+    const shownPercent = Math.max(0, Math.min(100, percent));
+    const formatCrores = (value) => `₹${(value / 10000000).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} Cr`;
+    const formatGoalCrores = (value) => {
+      const crores = value / 10000000;
+      const amount = Number.isInteger(crores) ? crores.toLocaleString('en-IN') : crores.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `₹${amount}`;
+    };
+    $('#fy-target-heading-goal').textContent = `${formatGoalCrores(target)} crore`;
+    $('#fy-target-goal').textContent = `${formatGoalCrores(target)} Cr goal`;
+    $('#fy-target-year').textContent = `FY ${startYear}–${String(endYear).slice(-2)}`;
+    $('#fy-target-achieved').textContent = `${formatCrores(revenue)} achieved`;
+    $('#fy-target-remaining').textContent = revenue < target ? `${formatCrores(target - revenue)} left` : `${formatCrores(revenue - target)} above goal`;
+    $('#fy-target-percent').textContent = `${percent.toLocaleString('en-IN', { maximumFractionDigits: 1 })}% achieved`;
+    $('#fy-target-fill').style.width = `${shownPercent}%`;
+    $('#fy-target-rocket').style.left = `${shownPercent}%`;
+    $('#fy-target-track').setAttribute('aria-valuenow', shownPercent.toFixed(1));
+    const chartData = {
+      labels: monthLabels,
+      datasets: [
+        { label: 'Cumulative sales', data: cumulativeRevenue, borderColor: '#149b8e', backgroundColor: 'rgba(20,155,142,.12)', borderWidth: 2, fill: true, tension: .3, pointRadius: 2, pointHoverRadius: 4 },
+        { label: 'Target pace', data: targetPace, borderColor: '#e5a84e', backgroundColor: 'transparent', borderDash: [5, 4], borderWidth: 2, fill: false, tension: 0, pointRadius: 0, pointHoverRadius: 3 }
+      ]
+    };
+    const canvas = $('#fy-target-chart');
+    canvas.setAttribute('aria-label', `Cumulative monthly sales compared with target pace for FY ${startYear}–${String(endYear).slice(-2)}`);
+    const chartOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 7, padding: 12, font: { size: 9 } } },
+        tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${formatCrores(context.parsed.y)}` } }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { autoSkip: false, maxRotation: 0, font: { size: 9 } } },
+        y: { beginAtZero: true, grid: { color: '#edf1f4' }, ticks: { maxTicksLimit: 4, callback: (value) => `₹${(Number(value) / 10000000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} Cr` } }
+      }
+    };
+    if (targetChart) {
+      targetChart.data = chartData;
+      targetChart.options = chartOptions;
+      targetChart.update();
+    } else {
+      targetChart = new Chart(canvas, { type: 'line', data: chartData, options: chartOptions });
+    }
+  }
   function updateTable(rows) {
     const total = rows.length;
     const pages = Math.max(1, Math.ceil(total / state.pageSize));
@@ -114,12 +254,17 @@
     $('#table-count').textContent = `${total.toLocaleString('en-IN')} transaction${total === 1 ? '' : 's'}${state.search ? ' matching search' : ''}`;
     $('#page-status').textContent = total ? `${(start + 1).toLocaleString('en-IN')}–${Math.min(start + state.pageSize, total).toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}` : '0 records';
     $('#prev-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= pages;
-    $('#transaction-rows').innerHTML = pageRows.length ? pageRows.map((row) => `<tr><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td title="${escapeHtml(row.category)}">${escapeHtml(row.category || '—')}</td><td>${escapeHtml([row.state, row.city].filter(Boolean).join(' / ') || '—')}</td><td>${escapeHtml(row.salesperson || '—')}</td><td class="numeric">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-cell">No transactions match this view.</td></tr>';
+    $('#transaction-rows').innerHTML = pageRows.length ? pageRows.map((row) => `<tr${row.dataQualityFlags?.length ? ' class="has-data-issues"' : ''}><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td title="${escapeHtml(row.category)}">${escapeHtml(row.category || '—')}</td><td>${escapeHtml([row.state, row.city].filter(Boolean).join(' / ') || '—')}</td><td>${escapeHtml(row.salesperson || '—')}</td><td class="numeric${row.quantity === 0 ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell${row.revenue === 0 ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-cell">No transactions match this view.</td></tr>';
+    const flaggedRows = rows.filter((row) => row.dataQualityFlags?.length);
+    $('#data-quality').hidden = !flaggedRows.length;
+    $('#data-quality-count').textContent = `${flaggedRows.length.toLocaleString('en-IN')} row${flaggedRows.length === 1 ? '' : 's'} flagged`;
+    $('#data-quality-rows').innerHTML = flaggedRows.map((row) => `<tr class="has-data-issues"><td class="numeric">${escapeHtml(row.sourceRow)}</td><td>${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(row.category || '—')}</td><td>${escapeHtml(row.product || '—')}</td><td class="numeric${row.quantity === 0 || row.quantity === null ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric${row.revenue === 0 || row.revenue === null ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td><td>${escapeHtml(row.dataQualityFlags.join('; '))}</td></tr>`).join('');
     ensureTableTools();
   }
   function render() {
     const rows = window.DashboardFilters.apply(state.records);
     updateKpis(rows);
+    updateAnnualTarget(rows);
     window.DashboardCharts.update(rows);
     updateTable(currentRecords());
   }
@@ -135,12 +280,17 @@
     if (initial) $('#loading-overlay').hidden = false;
     try {
       const response = await fetch('/api/sales', { cache: 'no-store' });
+      if (response.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        return;
+      }
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
       if (!Array.isArray(payload.records)) throw new Error('The data service returned an unexpected response.');
       state.records = payload.records;
+      state.salesTarget = Number(payload.salesTarget) || 310000000;
       state.fetchedAt = payload.fetchedAt;
-      window.DashboardFilters.populate(state.records);
+      window.DashboardFilters.populate(state.records, payload.focusedProducts, payload.focusedCustomers);
       state.page = 1;
       render();
       $('#updated-at').textContent = `Updated ${new Date(payload.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`;
@@ -163,6 +313,14 @@
     }
   }
   function initialize() {
+    const dataQualityToggle = $('#data-quality-toggle');
+    const dataQualityContent = $('#data-quality-content');
+    dataQualityToggle.addEventListener('click', () => {
+      const expanded = dataQualityToggle.getAttribute('aria-expanded') === 'true';
+      dataQualityContent.hidden = expanded;
+      dataQualityToggle.setAttribute('aria-expanded', String(!expanded));
+      dataQualityToggle.textContent = expanded ? 'Show rows' : 'Hide rows';
+    });
     document.addEventListener('input', (event) => {
       const search = event.target.closest('[data-table-search]');
       if (!search) return;
@@ -185,6 +343,11 @@
       applyTableTools(table);
     });
     document.addEventListener('click', (event) => {
+      const download = event.target.closest('[data-table-download]');
+      if (download) {
+        downloadTable(download.closest('.table-tools').nextElementSibling.querySelector('table'));
+        return;
+      }
       const header = event.target.closest('th[data-table-sort]');
       if (!header) return;
       const table = header.closest('table');
@@ -207,6 +370,11 @@
     $('#clear-category-filters').addEventListener('click', () => { window.DashboardFilters.clearCategories(); state.page = 1; render(); });
     const categoryPanel = $('#sidebar-categories');
     const categoryPanelMedia = window.matchMedia('(max-width: 900px)');
+    const sidebarFilterPanels = document.querySelectorAll('.sidebar-categories');
+    sidebarFilterPanels.forEach((panel) => panel.addEventListener('toggle', () => {
+      if (!panel.open || !categoryPanelMedia.matches) return;
+      sidebarFilterPanels.forEach((other) => { if (other !== panel) other.open = false; });
+    }));
     if (categoryPanelMedia.matches) categoryPanel.open = false;
     if (categoryPanelMedia.addEventListener) categoryPanelMedia.addEventListener('change', (event) => { if (!event.matches) categoryPanel.open = true; });
     $('#refresh-button').addEventListener('click', () => refresh());

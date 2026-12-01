@@ -11,6 +11,8 @@ const FIELD_ALIASES = {
   city: ['city', 'customer city', 'ship city', 'town'],
   salesperson: ['salesperson', 'sales person', 'sales executive', 'employee', 'executive', 'agent'],
   product: ['product', 'product name', 'brand / product', 'brand/product', 'item', 'item name', 'description', 'sku name'],
+  focusedProduct: ['focused product', 'focused products', 'focusedproduct', 'focusedproducts', 'focus product', 'focused product name', 'focused product names', 'focus product name'],
+  focusedCustomer: ['focused customer', 'focused customers', 'focusedcustomer', 'focusedcustomers', 'focus customer', 'focus customers', 'focused customer name', 'focused customer names'],
   category: ['category', 'product category', 'group', 'item group', 'brand'],
   quantity: ['quantity', 'qty', 'sales quantity', 'units', 'no of pieces', 'pcs'],
   revenue: ['total value', 'sales', 'sales value', 'net sales', 'net amount', 'amount', 'revenue', 'invoice value', 'total amount', 'grand total'],
@@ -46,6 +48,7 @@ function parseNumber(value) {
   if (!text || /^[-–—]$/.test(text)) return null;
   const negative = /^\(.*\)$/.test(text);
   const cleaned = text.replace(/[₹$€£,\s()]/g, '').replace(/[^\d.+-]/g, '');
+  if (!cleaned) return null;
   const parsed = Number(cleaned);
   if (!Number.isFinite(parsed)) return null;
   return negative ? -Math.abs(parsed) : parsed;
@@ -97,6 +100,15 @@ function mapRows(rows, header) {
     const revenue = parseNumber(readField(row, header.columns, 'revenue'));
     const quantity = parseNumber(readField(row, header.columns, 'quantity'));
     const product = String(readField(row, header.columns, 'product')).trim();
+    const dataQualityFlags = [];
+    if (revenue === null) dataQualityFlags.push(`Revenue: ${String(readField(row, header.columns, 'revenue')).trim() || 'Missing'}`);
+    else if (revenue === 0) dataQualityFlags.push('Revenue: 0');
+    if (quantity === null) dataQualityFlags.push(`Quantity: ${String(readField(row, header.columns, 'quantity')).trim() || 'Missing'}`);
+    else if (quantity === 0) dataQualityFlags.push('Quantity: 0');
+    for (const cell of row) {
+      const marker = String(cell ?? '').trim();
+      if (/^(?:n\/?a|not available|cancel(?:led|ed)?)$/i.test(marker)) dataQualityFlags.push(`Source value: ${marker}`);
+    }
     if (!date) issues.missingDates += 1;
     if (revenue === null) issues.missingRevenue += 1;
     if (quantity === null) issues.missingQuantity += 1;
@@ -114,6 +126,7 @@ function mapRows(rows, header) {
       category: String(readField(row, header.columns, 'category')).trim(),
       quantity,
       revenue,
+      dataQualityFlags: [...new Set(dataQualityFlags)],
       sourceRow: header.index + records.length + 2
     });
   }
@@ -153,6 +166,8 @@ async function fetchSalesData() {
   const tabs = settings.sheetName ? [settings.sheetName] : availableTabs;
   if (!tabs.length) throw new Error('The spreadsheet has no worksheet tabs.');
   const candidates = [];
+  const focusedProducts = new Set();
+  const focusedCustomers = new Set();
   for (const tab of tabs) {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: settings.spreadsheetId,
@@ -162,7 +177,25 @@ async function fetchSalesData() {
     });
     const rows = response.data.values || [];
     const header = findHeader(rows);
-    if (header) candidates.push({ tab, rows, header });
+    if (header) {
+      candidates.push({ tab, rows, header });
+      const tabKey = tab.toLocaleLowerCase('en-IN').replace(/\s+/g, '');
+      const productColumn = header.columns.focusedProduct ?? (tabKey.includes('sheet2') ? header.columns.product : undefined);
+      const customerTab = /(?:focused|focus)customers?/.test(tabKey) || tabKey.includes('sheet3');
+      const customerColumn = header.columns.focusedCustomer ?? (customerTab ? header.columns.customer : undefined);
+      if (productColumn !== undefined) {
+        for (const row of rows.slice(header.index + 1)) {
+          const name = String(row[productColumn] ?? '').trim();
+          if (name) focusedProducts.add(name);
+        }
+      }
+      if (customerColumn !== undefined) {
+        for (const row of rows.slice(header.index + 1)) {
+          const name = String(row[customerColumn] ?? '').trim();
+          if (name) focusedCustomers.add(name);
+        }
+      }
+    }
   }
   candidates.sort((a, b) => b.header.score - a.header.score);
   const selected = candidates[0];
@@ -181,6 +214,8 @@ async function fetchSalesData() {
     mappedHeaders,
     missingFields: ['invoiceNo', 'date', 'customer', 'state', 'city', 'salesperson', 'quantity'].filter((field) => selected.header.columns[field] === undefined),
     records,
+    focusedProducts: [...focusedProducts].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
+    focusedCustomers: [...focusedCustomers].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
     issues,
     fetchedAt: new Date().toISOString()
   };

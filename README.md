@@ -1,6 +1,8 @@
-# Rachna Sales Analytics Dashboard
+# Delight Sales Data Dashboard
 
 A private Google Sheets powered sales dashboard using Node.js, Express, plain HTML/CSS/JavaScript, Chart.js, and the read-only Google Sheets API.
+
+Dashboard tables provide section-level downloads as Excel-compatible CSV files. Rows with missing values, zeros, or cancellation markers appear in the data-quality review table.
 
 ## Security and Google credentials
 

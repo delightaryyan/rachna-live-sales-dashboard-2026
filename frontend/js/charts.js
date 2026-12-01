@@ -110,10 +110,14 @@
     return { responsive: true, maintainAspectRatio: false, indexAxis, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#142b49', padding: 10, titleFont: { family: 'DM Sans' }, bodyFont: { family: 'DM Sans' }, callbacks: { label: (context) => `${context.dataset.label || ''} ${inr(context.parsed.y ?? context.parsed.x)}` } } }, scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: '#94a0ae', font: { family: 'DM Sans', size: 10 }, maxRotation: 0, autoSkip: true } }, y: { beginAtZero: true, border: { display: false, dash: [3, 4] }, grid: { color: '#edf0f4' }, ticks: { color: '#9aa5b2', font: { family: 'DM Sans', size: 10 }, callback: compact } } } };
   }
   function metricFor(section) {
+    if (document.body.classList.contains('dashboard-page') && ['geography', 'cities', 'salespeople'].includes(section)) return 'revenue';
     return document.querySelector(`[data-show-by="${section}"]`)?.value === 'quantity' ? 'quantity' : 'revenue';
   }
   function metricLabel(metric) {
     return metric === 'quantity' ? 'Quantity' : 'Sales value';
+  }
+  function metricHeadingLabel(metric) {
+    return metric === 'quantity' ? 'Quantity' : 'Sales Value';
   }
   function formatMetric(value, metric) {
     return metric === 'quantity' ? Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : inr(value);
@@ -136,7 +140,7 @@
     const cityLabel = metricLabel(cityMetric);
     const monthData = monthlySales(records);
     const growth = monthData.map((item, index) => index === 0 || !monthData[index - 1][1][performanceMetric] ? null : ((item[1][performanceMetric] - monthData[index - 1][1][performanceMetric]) / Math.abs(monthData[index - 1][1][performanceMetric])) * 100);
-    document.querySelector('#performance h2').textContent = `Month-wise ${performanceLabel.toLowerCase()}`;
+    document.querySelector('#performance h2').textContent = `Month-wise ${metricHeadingLabel(performanceMetric)}`;
     document.querySelector('#performance .chart-legend span:first-child').textContent = performanceLabel;
     render('trend-chart', { type: 'bar', data: { labels: monthData.map(([name]) => name), datasets: [{ type: 'bar', label: performanceLabel, data: monthData.map(([, value]) => value[performanceMetric]), backgroundColor: '#12a69a', hoverBackgroundColor: '#0d9288', borderRadius: 5, maxBarThickness: 38, yAxisID: 'y' }, { type: 'line', label: 'Monthly growth', data: growth, borderColor: '#9aadd3', backgroundColor: '#9aadd3', borderDash: [5, 4], pointRadius: 3, pointBackgroundColor: '#fff', pointBorderWidth: 2, tension: .3, yAxisID: 'growth' }] }, options: { ...baseOptions(), interaction: { mode: 'index', intersect: false }, scales: { ...baseOptions().scales, growth: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#a1aec3', font: { family: 'DM Sans', size: 9 }, callback: (v) => `${v}%` } } }, plugins: { ...baseOptions().plugins, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { label: (c) => c.dataset.yAxisID === 'growth' ? ` Growth ${c.parsed.y === null ? '—' : `${c.parsed.y.toFixed(1)}%`}` : ` ${performanceLabel} ${formatMetric(c.parsed.y, performanceMetric)}` } } } } });
     const monthlyRevenue = monthData.reduce((sum, [, month]) => sum + month.revenue, 0);
@@ -150,12 +154,12 @@
     const productValueTotal = productTotals.reduce((sum, [, value]) => sum + value, 0);
     const productPage = pageEntries(productTotals, 'products');
     const topProducts = productPage.items.reverse();
-    document.querySelector('#products .product-analytics-panel h2').textContent = `Products by ${productLabel.toLowerCase()}`;
+    document.querySelector('#products .product-analytics-panel h2').textContent = `Products by ${metricHeadingLabel(productMetric)}`;
     document.querySelector('#products .product-analytics-panel .chart-legend').style.display = 'none';
     document.getElementById('product-chart').setAttribute('aria-label', `Products by ${productLabel.toLowerCase()}`);
     render('product-chart', { type: 'bar', data: { labels: topProducts.map(([name]) => name), datasets: [{ label: productLabel, data: topProducts.map(([, value]) => value), backgroundColor: productMetric === 'quantity' ? '#477cf0' : '#ccebe6', borderRadius: 4, maxBarThickness: 15, xAxisID: 'x' }] }, options: { ...baseOptions('y'), plugins: { ...baseOptions('y').plugins, tooltip: { ...baseOptions('y').plugins.tooltip, callbacks: { label: (c) => ` ${productLabel} ${formatMetric(c.parsed.x, productMetric)}` } } }, scales: horizontalAxes() } });
     const productMonths = monthlySales(records).map(([month]) => month);
-    document.querySelector('#products .product-table-heading h3').textContent = `Product ${productLabel.toLowerCase()} details`;
+    document.querySelector('#products .product-table-heading h3').textContent = `Product ${metricHeadingLabel(productMetric)} details`;
     document.querySelector('#products .product-revenue-table').setAttribute('aria-label', `Monthly product ${productLabel.toLowerCase()}`);
     const productMonthValues = new Map();
     const productMonthTotals = new Map(productMonths.map((month) => [month, 0]));
@@ -175,7 +179,7 @@
     }).join('') || `<tr><td colspan="${productMonths.length + 2}" class="empty-cell">No product sales match this selection.</td></tr>`;
     document.getElementById('product-revenue-total').innerHTML = productTotals.length ? `<tr><th>Total</th><th class="numeric">${formatMetric(productValueTotal, productMetric)}</th>${productMonths.map((month) => `<th class="numeric">${formatMetric(productMonthTotals.get(month) || 0, productMetric)}</th>`).join('')}</tr>` : '';
 
-    document.querySelector('#products .category-mix-panel h2').textContent = `Category ${categoryLabel.toLowerCase()}`;
+    document.querySelector('#products .category-mix-panel h2').textContent = `Category ${metricHeadingLabel(categoryMetric)}`;
     const categories = aggregate(records.filter((record) => record.category), 'category', categoryMetric);
     const categoryTotal = categories.reduce((sum, [, value]) => sum + value, 0);
     const categoryMonths = monthlySales(records).map(([month]) => month);
@@ -233,10 +237,10 @@
     }
     const customerTableRows = aggregate(records.filter((record) => record.customer), 'customer', customerMetric);
     const topCustomers = customerTableRows.slice(0, 10).reverse();
-    document.querySelector('#customers h2').textContent = `Customers by ${customerLabel.toLowerCase()}`;
-    document.querySelector('#customers .customer-table-heading h3').textContent = `Customer ${customerLabel.toLowerCase()} by month`;
-    document.querySelector('#customers .customer-chart-card:first-child h3').textContent = `Top customers by ${customerLabel.toLowerCase()}`;
-    document.querySelector('#customers .customer-chart-card:nth-child(2) h3').textContent = `Monthly ${customerLabel.toLowerCase()} by customer`;
+    document.querySelector('#customers h2').textContent = `Customers by ${metricHeadingLabel(customerMetric)}`;
+    document.querySelector('#customers .customer-table-heading h3').textContent = `Customer ${metricHeadingLabel(customerMetric)} by month`;
+    document.querySelector('#customers .customer-chart-card:first-child h3').textContent = `Top customers by ${metricHeadingLabel(customerMetric)}`;
+    document.querySelector('#customers .customer-chart-card:nth-child(2) h3').textContent = `Monthly ${metricHeadingLabel(customerMetric)} by customer`;
     document.querySelector('#customers .customer-revenue-table').setAttribute('aria-label', `Customer ${customerLabel.toLowerCase()} by month`);
     document.getElementById('customer-revenue-chart').setAttribute('aria-label', `Top customers by ${customerLabel.toLowerCase()}`);
     document.getElementById('customer-monthly-chart').setAttribute('aria-label', `Monthly ${customerLabel.toLowerCase()} trends by customer`);
@@ -262,8 +266,8 @@
     const stateRevenue = states.reduce((sum, state) => sum + state.revenue, 0);
     const stateQuantity = states.reduce((sum, state) => sum + state.quantity, 0);
     const monthlyStateHead = document.getElementById('state-sales-head');
-    document.querySelector('#geography h2').textContent = `Statewise ${geographyLabel.toLowerCase()}`;
-    document.querySelector('#geography .state-chart-card h3').textContent = `${geographyLabel} contribution`;
+    document.querySelector('#geography h2').textContent = `Statewise ${metricHeadingLabel(geographyMetric)}`;
+    document.querySelector('#geography .state-chart-card h3').textContent = `${metricHeadingLabel(geographyMetric)} contribution`;
     document.querySelector('#geography .state-chart-card .customer-chart-heading span').textContent = `Share of total ${geographyLabel.toLowerCase()}`;
     document.querySelector('#geography .state-pie-wrap canvas').setAttribute('aria-label', `Pie chart showing ${geographyLabel.toLowerCase()} contribution by state`);
     document.querySelector('#geography .state-sales-table').setAttribute('aria-label', `Monthly state ${geographyLabel.toLowerCase()}`);
@@ -293,7 +297,7 @@
       document.getElementById('state-sales-total').innerHTML = states.length ? `<tr><th>Total</th><th class="numeric">${inr(stateRevenue)}</th><th class="numeric">${stateQuantity.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</th><th class="numeric">${stateRevenue ? '100.0%' : '0.0%'}</th></tr>` : '';
     }
     const monthlyTeamHead = document.getElementById('team-sales-head');
-    document.querySelector('#team h2').textContent = `Salesperson ${teamLabel.toLowerCase()}`;
+    document.querySelector('#team h2').textContent = `Salesperson ${metricHeadingLabel(teamMetric)}`;
     document.querySelector('#team .team-sales-table').setAttribute('aria-label', `Monthly salesperson ${teamLabel.toLowerCase()}`);
     document.getElementById('salesperson-chart').setAttribute('aria-label', `Salesperson ${teamLabel.toLowerCase()} chart`);
     const people = pageEntries(aggregate(records.filter((record) => record.salesperson), 'salesperson', teamMetric), 'salespeople').items;
@@ -338,7 +342,7 @@
     const cityPage = pageEntries(aggregate(cityRecords, 'city', cityMetric), 'cities');
     const cityTotal = records.filter((record) => !selectedCityMonth || record.month === selectedCityMonth).reduce((sum, row) => sum + (Number(row[cityMetric]) || 0), 0);
     const monthlyCityHead = document.getElementById('city-sales-head');
-    document.querySelector('#cities h2').textContent = `Cities by ${cityLabel.toLowerCase()}`;
+    document.querySelector('#cities h2').textContent = `Cities by ${metricHeadingLabel(cityMetric)}`;
     document.querySelector('#cities .city-sales-table').setAttribute('aria-label', `Monthly city ${cityLabel.toLowerCase()}`);
     document.getElementById('city-list').innerHTML = cityPage.items.map(([name, value], i) => `<div class="rank-row"><span class="rank-index">${cityPage.offset + i + 1}</span><span class="rank-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span><span class="rank-value">${formatMetric(value, cityMetric)}<small class="rank-share">${cityTotal ? (value / cityTotal * 100).toFixed(1) : '0.0'}% of selected ${cityLabel.toLowerCase()}</small></span></div>`).join('') || '<div class="empty-cell">No city data</div>';
     if (monthlyCityHead) {
