@@ -6,9 +6,11 @@
     return response.json();
   }).then(({ user }) => {
     if (!user) return;
+    document.body.dataset.dashboardRole = user.role;
     userName.textContent = user.username;
     avatar.textContent = user.username.slice(0, 1).toLocaleUpperCase('en-IN');
     avatar.setAttribute('aria-label', `${user.username}${user.role === 'admin' ? ', administrator' : ''}`);
+    window.dispatchEvent(new CustomEvent('dashboard-user-ready', { detail: user }));
   }).catch(() => {});
 
   document.getElementById('logout-button')?.addEventListener('click', async () => {

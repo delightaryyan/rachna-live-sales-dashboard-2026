@@ -2,6 +2,14 @@
   const $ = (selector) => document.querySelector(selector);
   const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const number = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const transactionPrice = (row) => {
+    const quantity = Number(row.quantity);
+    const revenue = Number(row.revenue);
+    return row.quantity === null || row.quantity === undefined || row.revenue === null || row.revenue === undefined
+      || !Number.isFinite(quantity) || !Number.isFinite(revenue) || quantity <= 0
+      ? '—'
+      : money(revenue / quantity);
+  };
   const formatDate = (value) => {
     if (!value) return '—';
     const date = new Date(`${value}T00:00:00Z`);
@@ -10,9 +18,10 @@
       : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date);
   };
   const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const state = { records: [], page: 1, pageSize: 10, sortDesc: true, transactionCustomerSearch: '', fetchedAt: null, salesTarget: 310000000 };
+  const state = { records: [], sortDesc: true, transactionSort: 'revenue', transactionCustomerSearch: '', fetchedAt: null, salesTarget: 310000000 };
   const tableToolStates = new WeakMap();
   const fiscalMonthOrder = ['apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar'];
+  let isAdmin = false;
   let toastTimer;
   let targetChart;
 
@@ -24,11 +33,11 @@
       const monthTable = table.tHead?.rows[0]?.cells[0]?.textContent.trim().toLocaleLowerCase('en-IN') === 'month';
       if (!table.dataset.tableToolKey) table.dataset.tableToolKey = key;
       if (!tableToolStates.has(table)) {
-        tableToolStates.set(table, { query: '', nameOrder: monthTable ? 'month' : 'az', sortColumn: null, ascending: true });
+        tableToolStates.set(table, { query: '', nameOrder: monthTable ? 'month' : 'rank', sortColumn: null, ascending: true });
         const controls = document.createElement('div');
         controls.className = 'table-tools';
         controls.dataset.tableTools = key;
-        controls.innerHTML = `${hasTableFilters ? `<label class="table-search-filter">Search / filter<input type="search" data-table-search placeholder="Search rows…"></label><label class="table-name-order">Name order<select data-table-name-order>${monthTable ? '<option value="month">Apr to Mar</option>' : ''}<option value="az">A to Z</option><option value="za">Z to A</option></select></label>` : ''}<button type="button" class="table-download-button" data-table-download title="Download this table as a CSV file that opens in Excel">Download Excel</button>`;
+        controls.innerHTML = `${hasTableFilters ? `<label class="table-search-filter">Search / filter<input type="search" data-table-search placeholder="Search rows…"></label><label class="table-name-order">Row order<select data-table-name-order>${monthTable ? '<option value="month">Apr to Mar</option>' : ''}<option value="rank">Highest to lowest</option><option value="az">A to Z</option><option value="za">Z to A</option></select></label>` : ''}<button type="button" class="table-download-button" data-table-download title="Download this table as a CSV file that opens in Excel">Download Excel</button>`;
         table.closest('.table-scroll').before(controls);
       }
       const tableState = tableToolStates.get(table);
@@ -62,14 +71,17 @@
     let rows;
     if (table.querySelector('#transaction-rows')) {
       const localQuery = tableToolStates.get(table)?.query || '';
-      rows = currentRecords().filter((row) => !localQuery || [
-        row.invoiceNo, row.customer, row.product, row.category, row.state, row.city, row.salesperson,
+      const customerQuery = state.transactionCustomerSearch.toLocaleLowerCase('en-IN');
+      rows = currentRecords().filter((row) => !customerQuery || String(row.customer || '').toLocaleLowerCase('en-IN').includes(customerQuery))
+        .filter((row) => !localQuery || [
+        row.invoiceNo, row.customer, row.product,
         formatDate(row.date), row.quantity === null ? '—' : number(row.quantity),
-        row.revenue === null ? '—' : money(row.revenue)
+        row.revenue === null ? '—' : money(row.revenue),
+        transactionPrice(row)
       ].some((value) => String(value || '').toLocaleLowerCase('en-IN').includes(localQuery))).map((row) => [
         row.invoiceNo || '—', formatDate(row.date), row.customer || '—', row.product || '—',
-        row.category || '—', [row.state, row.city].filter(Boolean).join(' / ') || '—',
-        row.salesperson || '—', row.quantity === null ? '—' : number(row.quantity),
+        transactionPrice(row),
+        row.quantity === null ? '—' : number(row.quantity),
         row.revenue === null ? '—' : money(row.revenue)
       ]);
     } else {
@@ -104,6 +116,8 @@
         const right = Number((b.cells[column]?.textContent || '').replace(/[^\d.-]/g, '')) || 0;
         return (left - right) * (tableState.ascending ? 1 : -1);
       });
+    } else if (tableState.nameOrder === 'rank') {
+      // Keep the metric ranking supplied by the dashboard renderer.
     } else if (tableState.nameOrder === 'month') {
       rows.sort((a, b) => {
         const left = fiscalMonthOrder.indexOf((a.cells[0]?.textContent || '').trim().toLocaleLowerCase('en-IN').slice(0, 3));
@@ -122,7 +136,9 @@
 
   function currentRecords() {
     const rows = window.DashboardFilters.apply(state.records);
-    return [...rows].sort((a, b) => (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1));
+    return [...rows].sort((a, b) => state.transactionSort === 'revenue'
+      ? (Number(b.revenue) || 0) - (Number(a.revenue) || 0)
+      : (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1));
   }
   function updateKpis(rows) {
     const revenue = rows.reduce((sum, row) => sum + (Number(row.revenue) || 0), 0);
@@ -242,19 +258,17 @@
     }
   }
   function updateTable(rows) {
-    const flaggedRows = rows.filter((row) => row.dataQualityFlags?.length);
+    const flaggedRows = isAdmin
+      ? rows.filter((row) => row.dataQualityFlags?.length).sort((a, b) => (Number(b.revenue) || 0) - (Number(a.revenue) || 0))
+      : [];
     const query = state.transactionCustomerSearch.toLocaleLowerCase('en-IN');
     if (query) rows = rows.filter((row) => String(row.customer || '').toLocaleLowerCase('en-IN').includes(query));
     const total = rows.length;
-    const pages = Math.max(1, Math.ceil(total / state.pageSize));
-    state.page = Math.min(state.page, pages);
-    const start = (state.page - 1) * state.pageSize;
-    const pageRows = rows.slice(start, start + state.pageSize);
     $('#table-count').textContent = `${total.toLocaleString('en-IN')} transaction${total === 1 ? '' : 's'}${query ? ' matching customer' : ''}`;
-    $('#page-status').textContent = total ? `${(start + 1).toLocaleString('en-IN')}–${Math.min(start + state.pageSize, total).toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}` : '0 records';
-    $('#prev-page').disabled = state.page <= 1; $('#next-page').disabled = state.page >= pages;
-    $('#transaction-rows').innerHTML = pageRows.length ? pageRows.map((row) => `<tr${row.dataQualityFlags?.length ? ' class="has-data-issues"' : ''}><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td title="${escapeHtml(row.category)}">${escapeHtml(row.category || '—')}</td><td>${escapeHtml([row.state, row.city].filter(Boolean).join(' / ') || '—')}</td><td>${escapeHtml(row.salesperson || '—')}</td><td class="numeric${row.quantity === 0 ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell${row.revenue === 0 ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-cell">No transactions match this view.</td></tr>';
-    $('#data-quality').hidden = !flaggedRows.length;
+    $('#transaction-rows').innerHTML = rows.length ? rows.map((row) => {
+      return `<tr${row.dataQualityFlags?.length ? ' class="has-data-issues"' : ''}><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td class="numeric">${transactionPrice(row)}</td><td class="numeric${row.quantity === 0 ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell${row.revenue === 0 ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty-cell">No transactions match this view.</td></tr>';
+    $('#data-quality').hidden = !isAdmin || !flaggedRows.length;
     $('#data-quality-count').textContent = `${flaggedRows.length.toLocaleString('en-IN')} row${flaggedRows.length === 1 ? '' : 's'} flagged`;
     $('#data-quality-rows').innerHTML = flaggedRows.map((row) => `<tr class="has-data-issues"><td class="numeric">${escapeHtml(row.sourceRow)}</td><td>${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(row.category || '—')}</td><td>${escapeHtml(row.product || '—')}</td><td class="numeric${row.quantity === 0 || row.quantity === null ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric${row.revenue === 0 || row.revenue === null ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td><td>${escapeHtml(row.dataQualityFlags.join('; '))}</td></tr>`).join('');
     ensureTableTools();
@@ -288,8 +302,12 @@
       state.records = payload.records;
       state.salesTarget = Number(payload.salesTarget) || 310000000;
       state.fetchedAt = payload.fetchedAt;
-      window.DashboardFilters.populate(state.records, payload.focusedProducts, payload.focusedCustomers);
-      state.page = 1;
+      window.DashboardFilters.populate(state.records, payload.focusedProducts, payload.focusedCustomers, {
+        states: payload.focusedStates,
+        categories: payload.focusedCategories,
+        existingDistributors: payload.focusedExistingDistributors,
+        targetDistributors: payload.focusedTargetDistributors
+      });
       render();
       $('#updated-at').textContent = `Updated ${new Date(payload.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`;
       $('#loading-overlay').hidden = true;
@@ -311,6 +329,11 @@
     }
   }
   function initialize() {
+    isAdmin = document.body.dataset.dashboardRole === 'admin';
+    window.addEventListener('dashboard-user-ready', (event) => {
+      isAdmin = event.detail?.role === 'admin';
+      updateTable(currentRecords());
+    });
     const dataQualityToggle = $('#data-quality-toggle');
     const dataQualityContent = $('#data-quality-content');
     dataQualityToggle.addEventListener('click', () => {
@@ -358,30 +381,33 @@
       applyTableTools(table);
     });
     document.addEventListener('change', (event) => {
-      if (event.target.matches('[data-filter], [data-category-filter], [data-show-by]')) { state.page = 1; render(); }
+      if (event.target.matches('[data-filter], [data-category-filter], [data-focus-filter], [data-show-by]')) render();
     });
     document.querySelectorAll('[data-chart-page]').forEach((button) => button.addEventListener('click', () => {
       window.DashboardCharts.changePage(button.dataset.chartPage, Number(button.dataset.step));
       render();
     }));
-    $('#clear-filters').addEventListener('click', () => { window.DashboardFilters.reset(); state.page = 1; render(); });
-    $('#clear-category-filters').addEventListener('click', () => { window.DashboardFilters.clearCategories(); state.page = 1; render(); });
-    const categoryPanel = $('#sidebar-categories');
+    $('#clear-filters').addEventListener('click', () => { window.DashboardFilters.reset(); render(); });
     const categoryPanelMedia = window.matchMedia('(max-width: 900px)');
     const sidebarFilterPanels = document.querySelectorAll('.sidebar-categories');
     sidebarFilterPanels.forEach((panel) => panel.addEventListener('toggle', () => {
       if (!panel.open || !categoryPanelMedia.matches) return;
       sidebarFilterPanels.forEach((other) => { if (other !== panel) other.open = false; });
     }));
-    if (categoryPanelMedia.matches) categoryPanel.open = false;
-    if (categoryPanelMedia.addEventListener) categoryPanelMedia.addEventListener('change', (event) => { if (!event.matches) categoryPanel.open = true; });
+    if (categoryPanelMedia.matches) sidebarFilterPanels.forEach((panel) => { panel.open = false; });
+    if (categoryPanelMedia.addEventListener) categoryPanelMedia.addEventListener('change', (event) => {
+      if (!event.matches) $('#sidebar-focused-states').open = true;
+    });
     $('#refresh-button').addEventListener('click', () => refresh());
     $('#error-retry').addEventListener('click', () => refresh({ initial: true }));
-    $('#transaction-search').addEventListener('input', (event) => { state.transactionCustomerSearch = event.target.value.trim(); state.page = 1; updateTable(currentRecords()); });
-    $('#page-size').addEventListener('change', (event) => { state.pageSize = Number(event.target.value); state.page = 1; updateTable(currentRecords()); });
-    $('#sort-date').addEventListener('click', () => { state.sortDesc = !state.sortDesc; $('#sort-date').textContent = `Date ${state.sortDesc ? '↓' : '↑'}`; updateTable(currentRecords()); });
-    $('#prev-page').addEventListener('click', () => { state.page -= 1; updateTable(currentRecords()); });
-    $('#next-page').addEventListener('click', () => { state.page += 1; updateTable(currentRecords()); });
+    $('#transaction-search').addEventListener('input', (event) => { state.transactionCustomerSearch = event.target.value.trim(); updateTable(currentRecords()); });
+    $('#sort-date').textContent = 'Revenue ↓';
+    $('#sort-date').addEventListener('click', () => {
+      if (state.transactionSort !== 'date') { state.transactionSort = 'date'; state.sortDesc = true; }
+      else state.sortDesc = !state.sortDesc;
+      $('#sort-date').textContent = `Date ${state.sortDesc ? '↓' : '↑'}`;
+      updateTable(currentRecords());
+    });
     document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('click', () => { document.querySelectorAll('.nav-link').forEach((item) => item.classList.remove('active')); link.classList.add('active'); }));
     refresh({ initial: true });
     setInterval(() => refresh(), 5 * 60 * 1000);

@@ -9,11 +9,16 @@ const FIELD_ALIASES = {
   customer: ['customer', 'customer name', 'party name', 'client', 'buyer', 'account name'],
   state: ['state', 'customer state', 'ship state', 'region'],
   city: ['city', 'customer city', 'ship city', 'town'],
+  distributor: ['distributor', 'distributor name', 'dealer', 'dealer name', 'channel partner'],
   salesperson: ['salesperson', 'sales person', 'sales executive', 'employee', 'executive', 'agent'],
   product: ['product', 'product name', 'brand / product', 'brand/product', 'item', 'item name', 'description', 'sku name'],
   focusedProduct: ['focused product', 'focused products', 'focusedproduct', 'focusedproducts', 'focus product', 'focused product name', 'focused product names', 'focus product name'],
   focusedCustomer: ['focused customer', 'focused customers', 'focusedcustomer', 'focusedcustomers', 'focus customer', 'focus customers', 'focused customer name', 'focused customer names'],
-  category: ['category', 'product category', 'group', 'item group', 'brand'],
+  focusedState: ['focus state', 'focused state', 'focus states', 'focused states', 'focusstate', 'focusedstate'],
+  focusedCategory: ['focus category', 'focused category', 'focus categories', 'focused categories', 'focuscategory', 'focusedcategory'],
+  existingDistributor: ['existing distributor', 'existing distributors', 'existing distributor name', 'current distributor', 'exiting distributor', 'exiting distributors', 'existing', 'exiting'],
+  targetDistributor: ['target distributor', 'target distributors', 'target distributor name', 'target'],
+  category: ['category', 'category name', 'product category', 'group', 'item group', 'brand'],
   quantity: ['quantity', 'qty', 'sales quantity', 'units', 'no of pieces', 'pcs'],
   revenue: ['total value', 'sales', 'sales value', 'net sales', 'net amount', 'amount', 'revenue', 'invoice value', 'total amount', 'grand total'],
   month: ['month', 'sales month', 'period']
@@ -90,6 +95,14 @@ function readField(row, columns, field) {
   return columns[field] === undefined ? '' : (row[columns[field]] ?? '');
 }
 
+function collectColumnValues(rows, header, column, values) {
+  if (column === undefined) return;
+  for (const row of rows.slice(header.index + 1)) {
+    const value = String(row[column] ?? '').trim();
+    if (value) values.add(value);
+  }
+}
+
 function mapRows(rows, header) {
   const records = [];
   const issues = { skippedBlankRows: 0, missingDates: 0, missingRevenue: 0, missingQuantity: 0, missingProducts: 0 };
@@ -121,6 +134,7 @@ function mapRows(rows, header) {
       customer: String(readField(row, header.columns, 'customer')).trim(),
       state: String(readField(row, header.columns, 'state')).trim(),
       city: String(readField(row, header.columns, 'city')).trim(),
+      distributor: String(readField(row, header.columns, 'distributor')).trim(),
       salesperson: String(readField(row, header.columns, 'salesperson')).trim(),
       product,
       category: String(readField(row, header.columns, 'category')).trim(),
@@ -163,11 +177,15 @@ async function fetchSalesData() {
     fields: 'properties(title),sheets(properties(title,index))'
   });
   const availableTabs = (metadata.data.sheets || []).map((sheet) => sheet.properties.title);
-  const tabs = settings.sheetName ? [settings.sheetName] : availableTabs;
+  const tabs = availableTabs;
   if (!tabs.length) throw new Error('The spreadsheet has no worksheet tabs.');
   const candidates = [];
   const focusedProducts = new Set();
   const focusedCustomers = new Set();
+  const focusedStates = new Set();
+  const focusedCategories = new Set();
+  const focusedExistingDistributors = new Set();
+  const focusedTargetDistributors = new Set();
   for (const tab of tabs) {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: settings.spreadsheetId,
@@ -178,11 +196,20 @@ async function fetchSalesData() {
     const rows = response.data.values || [];
     const header = findHeader(rows);
     if (header) {
-      candidates.push({ tab, rows, header });
+      if (!settings.sheetName || tab === settings.sheetName) candidates.push({ tab, rows, header });
       const tabKey = tab.toLocaleLowerCase('en-IN').replace(/\s+/g, '');
       const productColumn = header.columns.focusedProduct ?? (tabKey.includes('sheet2') ? header.columns.product : undefined);
       const customerTab = /(?:focused|focus)customers?/.test(tabKey) || tabKey.includes('sheet3');
       const customerColumn = header.columns.focusedCustomer ?? (customerTab ? header.columns.customer : undefined);
+      const focusListTab = /^focus(?:ed)?/.test(tabKey);
+      const stateColumn = header.columns.focusedState ?? (focusListTab ? header.columns.state : undefined);
+      const categoryColumn = header.columns.focusedCategory ?? (focusListTab ? header.columns.category : undefined);
+      const distributorTab = /^focus(?:ed)?distributors?/.test(tabKey);
+      const existingDistributorColumn = header.columns.existingDistributor ?? (distributorTab ? header.columns.distributor : undefined);
+      collectColumnValues(rows, header, stateColumn, focusedStates);
+      collectColumnValues(rows, header, categoryColumn, focusedCategories);
+      collectColumnValues(rows, header, existingDistributorColumn, focusedExistingDistributors);
+      collectColumnValues(rows, header, header.columns.targetDistributor, focusedTargetDistributors);
       if (productColumn !== undefined) {
         for (const row of rows.slice(header.index + 1)) {
           const name = String(row[productColumn] ?? '').trim();
@@ -216,6 +243,10 @@ async function fetchSalesData() {
     records,
     focusedProducts: [...focusedProducts].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
     focusedCustomers: [...focusedCustomers].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
+    focusedStates: [...focusedStates].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
+    focusedCategories: [...focusedCategories].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
+    focusedExistingDistributors: [...focusedExistingDistributors].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
+    focusedTargetDistributors: [...focusedTargetDistributors].sort((a, b) => a.localeCompare(b, 'en-IN', { sensitivity: 'base' })),
     issues,
     fetchedAt: new Date().toISOString()
   };

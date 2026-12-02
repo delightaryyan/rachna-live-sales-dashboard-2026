@@ -108,12 +108,19 @@ function restrictPayload(data, user) {
   const records = data.records.filter((row) => allowed.has(String(row.salesperson || '').toLocaleLowerCase('en-IN')));
   const visibleProducts = new Set(records.map((row) => String(row.product || '').trim().toLocaleLowerCase('en-IN')).filter(Boolean));
   const visibleCustomers = new Set(records.map((row) => String(row.customer || '').trim().toLocaleLowerCase('en-IN')).filter(Boolean));
+  const visibleStates = new Set(records.map((row) => String(row.state || '').trim().toLocaleLowerCase('en-IN')).filter(Boolean));
+  const visibleCategories = new Set(records.map((row) => String(row.category || '').trim().toLocaleLowerCase('en-IN')).filter(Boolean));
+  const visibleDistributors = new Set(records.map((row) => String(row.distributor || row.customer || '').trim().toLocaleLowerCase('en-IN')).filter(Boolean));
   return {
     ...data,
     records,
     salesTarget,
     focusedProducts: (data.focusedProducts || []).filter((name) => visibleProducts.has(String(name).trim().toLocaleLowerCase('en-IN'))),
     focusedCustomers: (data.focusedCustomers || []).filter((name) => visibleCustomers.has(String(name).trim().toLocaleLowerCase('en-IN'))),
+    focusedStates: (data.focusedStates || []).filter((name) => visibleStates.has(String(name).trim().toLocaleLowerCase('en-IN'))),
+    focusedCategories: (data.focusedCategories || []).filter((name) => visibleCategories.has(String(name).trim().toLocaleLowerCase('en-IN'))),
+    focusedExistingDistributors: (data.focusedExistingDistributors || []).filter((name) => visibleDistributors.has(String(name).trim().toLocaleLowerCase('en-IN'))),
+    focusedTargetDistributors: (data.focusedTargetDistributors || []).filter((name) => visibleDistributors.has(String(name).trim().toLocaleLowerCase('en-IN'))),
     issues: {}
   };
 }

@@ -255,13 +255,13 @@
     const customerTrendOptions = baseOptions();
     render('customer-monthly-chart', { type: 'line', data: { labels: customerMonths.map(([name]) => name), datasets: topCustomerNames.map((name, index) => ({ label: name, data: customerMonths.map(([month]) => allCustomerMonthValues.get(nameKey(name))?.get(month) || 0), borderColor: palette[index], backgroundColor: palette[index], pointBackgroundColor: '#fff', pointBorderColor: palette[index], pointBorderWidth: 2, pointRadius: 3, borderWidth: 2, tension: .3 })) }, options: { ...customerTrendOptions, interaction: { mode: 'index', intersect: false }, plugins: { ...customerTrendOptions.plugins, legend: { display: true, position: 'bottom', labels: { boxWidth: 8, boxHeight: 8, color: '#718198', font: { family: 'DM Sans', size: 10 }, usePointStyle: true, pointStyle: 'circle' } } } } });
 
-    const customerPage = pageEntries(customerTableRows, 'customers');
+    const customerRows = customerTableRows;
     document.getElementById('customer-month-head').innerHTML = `<tr><th>Customer name</th><th class="numeric">Total ${customerLabel.toLowerCase()}</th>${customerMonthsAll.map((month) => `<th class="numeric">${escapeHtml(month)}</th>`).join('')}</tr>`;
-    document.getElementById('customer-revenue-rows').innerHTML = customerPage.items.map(([name, total]) => {
+    document.getElementById('customer-revenue-rows').innerHTML = customerRows.map(([name, total]) => {
       const monthValues = allCustomerMonthValues.get(nameKey(name)) || new Map();
       return `<tr><td title="${escapeHtml(name)}">${escapeHtml(name)}</td><td class="numeric amount-cell">${formatMetric(total, customerMetric)}</td>${customerMonthsAll.map((month) => `<td class="numeric">${formatMetric(monthValues.get(month) || 0, customerMetric)}</td>`).join('')}</tr>`;
     }).join('') || `<tr><td colspan="${customerMonthsAll.length + 2}" class="empty-cell">No customer sales match this selection.</td></tr>`;
-    document.getElementById('customer-revenue-total').innerHTML = customerPage.items.length ? `<tr><th>Page total</th><th class="numeric">${formatMetric(customerPage.items.reduce((sum, [, value]) => sum + value, 0), customerMetric)}</th>${customerMonthsAll.map((month) => `<th class="numeric">${formatMetric(customerPage.items.reduce((sum, [name]) => sum + (allCustomerMonthValues.get(nameKey(name))?.get(month) || 0), 0), customerMetric)}</th>`).join('')}</tr>` : '';
+    document.getElementById('customer-revenue-total').innerHTML = customerRows.length ? `<tr><th>Total</th><th class="numeric">${formatMetric(customerRows.reduce((sum, [, value]) => sum + value, 0), customerMetric)}</th>${customerMonthsAll.map((month) => `<th class="numeric">${formatMetric(customerRows.reduce((sum, [name]) => sum + (allCustomerMonthValues.get(nameKey(name))?.get(month) || 0), 0), customerMetric)}</th>`).join('')}</tr>` : '';
     const states = stateSales(records).sort((a, b) => b[geographyMetric] - a[geographyMetric]);
     const stateRevenue = states.reduce((sum, state) => sum + state.revenue, 0);
     const stateQuantity = states.reduce((sum, state) => sum + state.quantity, 0);

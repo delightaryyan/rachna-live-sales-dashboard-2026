@@ -14,7 +14,7 @@ const users = [
     salespeople: ['Rachna', 'Mayank-Rachna']
   },
   {
-    username: 'Pagati',
+    username: 'Pragati',
     salt: '16017bb92d79cb21c3ad1e394623d5ca',
     passwordHash: '20735bde524aeb53089fd3d12e906cb8db9cb78d1752ebf1decdb0f4ab58def5e5711e172209122640b93ff2faf19aa7139c2c41eba70b32cfe9a8fbadfc5ca6',
     role: 'salesperson',
