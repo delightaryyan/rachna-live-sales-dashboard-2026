@@ -15,8 +15,8 @@ const users = [
   },
   {
     username: 'Pragati',
-    salt: '16017bb92d79cb21c3ad1e394623d5ca',
-    passwordHash: '20735bde524aeb53089fd3d12e906cb8db9cb78d1752ebf1decdb0f4ab58def5e5711e172209122640b93ff2faf19aa7139c2c41eba70b32cfe9a8fbadfc5ca6',
+    salt: 'db79d0504ac56f533127d49d84c5f03e',
+    passwordHash: '23447a0e960451da68c27a0bc349bc4480e6bf0c2fec1c342592a16cfdbb8a99bdcd2451f8ea4ee273e19c84df1fb8469a20cbd1be76b3eefa1e5a5c14c5031d',
     role: 'salesperson',
     salespeople: ['Pragati', 'Mayank-Pragati']
   },
