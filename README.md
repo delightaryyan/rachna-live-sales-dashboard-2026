@@ -11,7 +11,7 @@ Dashboard tables provide section-level downloads as Excel-compatible CSV files. 
 3. Copy `.env.example` to `.env`. The default `GOOGLE_APPLICATION_CREDENTIALS=./backend/credentials.json` works from the project root. Keep `.env` private.
 4. Keep the spreadsheet private and retain Viewer access for the service account. The app requests the `spreadsheets.readonly` scope and never writes to the spreadsheet.
 
-The spreadsheet ID is already configured for `1vcnZ0ewx821YAmkeyXIvg8X6wsieglOaTXNGC1hwsQo`. Optional settings in `.env` let you select a worksheet (`SHEET_NAME`), pin a 1-based header row (`HEADER_ROW`), and choose `DATE_ORDER=DMY` or `MDY` for ambiguous dates.
+The spreadsheet ID is already configured for `1rXK58KRtK3zZL2DSSNnoBZKqB0pB8ku8ANcFb0yEjv8`. Optional settings in `.env` let you select a worksheet (`SHEET_NAME`), pin a 1-based header row (`HEADER_ROW`), and choose `DATE_ORDER=DMY` or `MDY` for ambiguous dates.
 
 ## Run locally
 
