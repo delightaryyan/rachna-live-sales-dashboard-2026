@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/showgraph.css?v=delight-data-v52">
+  <link rel="stylesheet" href="/css/showgraph.css?v=delight-data-v53">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="/js/showgraph-filters.js?v=showgraph-linked-filters-v16" defer></script>
   <script src="/js/showgraph-charts.js?v=showgraph-month-order-v45" defer></script>
-  <script src="/js/showgraph-app.js?v=customer-transaction-search-v28" defer></script>
+  <script src="/js/showgraph-app.js?v=customer-transaction-search-v29" defer></script>
   <script src="/js/auth-ui.js?v=20261202-access-v2" defer></script>
 </head>
 <body class="showgraph-page">
@@ -115,16 +115,6 @@
       <section class="two-column" id="team"><article class="panel"><div class="panel-heading"><div><p class="section-kicker">SALES TEAM</p><h2>Salesperson Quantity</h2></div><div class="panel-tools"><span class="panel-note">REVENUE &amp; QUANTITY</span><div class="chart-pager" data-chart-pager="salespeople"><button type="button" data-chart-page="salespeople" data-step="-1" aria-label="Previous salespeople">‹</button><span>0 of 0</span><button type="button" data-chart-page="salespeople" data-step="1" aria-label="Next salespeople">›</button></div></div></div><div class="chart-wrap team-chart-wrap"><canvas id="salesperson-chart" aria-label="Salesperson revenue and quantity chart"></canvas></div><div class="team-table-area"><label class="section-metric-filter">Show by<select data-show-by="salespeople" data-default-metric="quantity"><option value="revenue">Sales value</option><option value="quantity" selected>Quantity</option></select></label><div class="table-scroll team-sales-scroll"><table class="team-sales-table" aria-label="Monthly salesperson sales value"><thead id="team-sales-head"><tr><th>Salesperson</th><th class="numeric">Total sales value</th></tr></thead><tbody id="team-sales-rows"><tr><td colspan="2" class="empty-cell">Loading salesperson sales…</td></tr></tbody><tfoot id="team-sales-total"></tfoot></table></div></div></article><article class="panel city-panel"><div class="panel-heading"><div><p class="section-kicker">GEOGRAPHIC ANALYTICS</p><h2>Cities by Quantity</h2></div><div class="panel-tools city-panel-tools"><label class="city-month-filter">Month<select id="city-month-filter" aria-label="Filter cities by month"><option value="">All months</option></select></label><div class="chart-pager" data-chart-pager="cities"><button type="button" data-chart-page="cities" data-step="-1" aria-label="Previous cities">‹</button><span>0 of 0</span><button type="button" data-chart-page="cities" data-step="1" aria-label="Next cities">›</button></div></div></div><div class="chart-wrap city-chart-wrap"><canvas id="city-chart" aria-label="City sales value ranking chart"></canvas></div><div id="city-list" class="rank-list"></div><div class="city-table-area"><label class="section-metric-filter">Show by<select data-show-by="cities" data-default-metric="quantity"><option value="revenue">Sales value</option><option value="quantity" selected>Quantity</option></select></label><div class="table-scroll city-sales-scroll"><table class="city-sales-table" aria-label="Monthly city sales value"><thead id="city-sales-head"><tr><th>City</th><th class="numeric">Total sales value</th></tr></thead><tbody id="city-sales-rows"><tr><td colspan="2" class="empty-cell">Loading city sales…</td></tr></tbody><tfoot id="city-sales-total"></tfoot></table></div></div></article></section>
 
       <section class="panel transactions-panel" id="transactions"><div class="panel-heading transaction-heading"><div><p class="section-kicker">TRANSACTION DETAILS</p><h2>Sales transactions</h2></div><label class="search-box"><span>⌕</span><input id="transaction-search" type="search" placeholder="Search customer name..." aria-label="Search transactions by customer name"></label></div><div class="table-meta"><span id="table-count">Loading transactions</span><div class="sort-tools"><button class="sort-button" id="sort-date">Date ↓</button></div></div><div class="table-scroll transaction-table-scroll"><table aria-label="Sales transactions"><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Product</th><th class="numeric">Price</th><th class="numeric">Quantity</th><th class="numeric">Total Amount</th></tr></thead><tbody id="transaction-rows"><tr><td colspan="7" class="empty-cell">Loading live sales records…</td></tr></tbody></table></div></section>
-      <section class="panel data-quality-panel" id="data-quality" hidden>
-        <div class="panel-heading">
-          <div><p class="section-kicker">DATA QUALITY</p><h2>Rows to review</h2></div>
-          <div class="data-quality-heading-actions"><span class="panel-note" id="data-quality-count"></span><button type="button" class="data-quality-toggle" id="data-quality-toggle" aria-expanded="true" aria-controls="data-quality-content">Hide rows</button></div>
-        </div>
-        <div id="data-quality-content">
-          <p class="data-quality-note">Rows with missing values, zeros, or cancellation markers in the source sheet.</p>
-          <div class="table-scroll"><table class="data-quality-table" aria-label="Sales data quality issues"><thead><tr><th class="numeric">Source row</th><th>Invoice</th><th>Category</th><th>Product</th><th class="numeric">Quantity</th><th class="numeric">Revenue</th><th>Issue</th></tr></thead><tbody id="data-quality-rows"></tbody></table></div>
-        </div>
-      </section>
       <footer class="footer"><span>Delight Sales Data</span><span>Live source · Private Google Sheet · Viewer access</span></footer>
     </main>
   </div>

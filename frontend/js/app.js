@@ -18,10 +18,10 @@
       : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date);
   };
   const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const state = { records: [], sortDesc: true, transactionSort: 'revenue', transactionCustomerSearch: '', fetchedAt: null, salesTarget: 310000000 };
+  const state = { records: [], dateSortedRecords: null, sortDesc: true, transactionSort: 'revenue', transactionCustomerSearch: '', transactionPage: 0, fetchedAt: null, salesTarget: 310000000 };
+  const transactionPageSize = 100;
   const tableToolStates = new WeakMap();
   const fiscalMonthOrder = ['apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar'];
-  let isAdmin = false;
   let toastTimer;
   let targetChart;
 
@@ -135,10 +135,8 @@
   }
 
   function currentRecords() {
-    const rows = window.DashboardFilters.apply(state.records);
-    return [...rows].sort((a, b) => state.transactionSort === 'revenue'
-      ? (Number(b.revenue) || 0) - (Number(a.revenue) || 0)
-      : (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1));
+    const source = state.transactionSort === 'date' ? (state.dateSortedRecords || (state.dateSortedRecords = [...state.records].sort((a, b) => (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1)))) : state.records;
+    return window.DashboardFilters.apply(source);
   }
   function updateKpis(rows) {
     const revenue = rows.reduce((sum, row) => sum + (Number(row.revenue) || 0), 0);
@@ -191,10 +189,17 @@
       const month = calendarMonthForRow(row);
       return Number(calendarYear[1]) - (month >= 0 && month < 3 ? 1 : 0);
     };
-    const filteredYears = rows.map(fiscalStartForRow).filter(Number.isFinite);
-    const allYears = state.records.map(fiscalStartForRow).filter(Number.isFinite);
-    const startYear = filteredYears.length ? Math.max(...filteredYears)
-      : allYears.length ? Math.max(...allYears) : currentStartYear;
+    const latestFiscalYear = (records) => {
+      let latest = -Infinity;
+      for (const row of records) {
+        const year = fiscalStartForRow(row);
+        if (Number.isFinite(year) && year > latest) latest = year;
+      }
+      return latest;
+    };
+    const filteredYear = latestFiscalYear(rows);
+    const allYear = filteredYear === -Infinity ? latestFiscalYear(state.records) : filteredYear;
+    const startYear = allYear === -Infinity ? currentStartYear : allYear;
     const endYear = startYear + 1;
     const target = state.salesTarget;
     const monthLabels = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
@@ -258,27 +263,42 @@
     }
   }
   function updateTable(rows) {
-    const flaggedRows = isAdmin
-      ? rows.filter((row) => row.dataQualityFlags?.length).sort((a, b) => (Number(b.revenue) || 0) - (Number(a.revenue) || 0))
-      : [];
     const query = state.transactionCustomerSearch.toLocaleLowerCase('en-IN');
     if (query) rows = rows.filter((row) => String(row.customer || '').toLocaleLowerCase('en-IN').includes(query));
     const total = rows.length;
     $('#table-count').textContent = `${total.toLocaleString('en-IN')} transaction${total === 1 ? '' : 's'}${query ? ' matching customer' : ''}`;
-    $('#transaction-rows').innerHTML = rows.length ? rows.map((row) => {
-      return `<tr${row.dataQualityFlags?.length ? ' class="has-data-issues"' : ''}><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td class="numeric">${transactionPrice(row)}</td><td class="numeric${row.quantity === 0 ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell${row.revenue === 0 ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`;
+    const pageCount = Math.max(1, Math.ceil(total / transactionPageSize));
+    state.transactionPage = Math.min(state.transactionPage, pageCount - 1);
+    const pageStart = state.transactionPage * transactionPageSize;
+    const visibleRows = rows.slice(pageStart, pageStart + transactionPageSize);
+    $('#transaction-rows').innerHTML = visibleRows.length ? visibleRows.map((row) => {
+      return `<tr><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td class="numeric">${transactionPrice(row)}</td><td class="numeric">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="empty-cell">No transactions match this view.</td></tr>';
-    $('#data-quality').hidden = !isAdmin || !flaggedRows.length;
-    $('#data-quality-count').textContent = `${flaggedRows.length.toLocaleString('en-IN')} row${flaggedRows.length === 1 ? '' : 's'} flagged`;
-    $('#data-quality-rows').innerHTML = flaggedRows.map((row) => `<tr class="has-data-issues"><td class="numeric">${escapeHtml(row.sourceRow)}</td><td>${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(row.category || '—')}</td><td>${escapeHtml(row.product || '—')}</td><td class="numeric${row.quantity === 0 || row.quantity === null ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric${row.revenue === 0 || row.revenue === null ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td><td>${escapeHtml(row.dataQualityFlags.join('; '))}</td></tr>`).join('');
+    const pager = $('#transaction-pagination');
+    pager.replaceChildren();
+    if (total > transactionPageSize) {
+      const summary = document.createElement('span');
+      summary.textContent = `Showing ${(pageStart + 1).toLocaleString('en-IN')}–${Math.min(pageStart + transactionPageSize, total).toLocaleString('en-IN')} of ${total.toLocaleString('en-IN')}`;
+      const buttons = document.createElement('div');
+      const previous = document.createElement('button');
+      previous.type = 'button'; previous.textContent = '‹'; previous.setAttribute('aria-label', 'Previous transaction page'); previous.disabled = state.transactionPage === 0;
+      previous.addEventListener('click', () => { state.transactionPage -= 1; updateTable(currentRecords()); });
+      const next = document.createElement('button');
+      next.type = 'button'; next.textContent = '›'; next.setAttribute('aria-label', 'Next transaction page'); next.disabled = state.transactionPage >= pageCount - 1;
+      next.addEventListener('click', () => { state.transactionPage += 1; updateTable(currentRecords()); });
+      buttons.append(previous, next); pager.append(summary, buttons);
+    }
     ensureTableTools();
   }
   function render() {
-    const rows = window.DashboardFilters.apply(state.records);
+    const source = state.transactionSort === 'date'
+      ? (state.dateSortedRecords || (state.dateSortedRecords = [...state.records].sort((a, b) => (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1))))
+      : state.records;
+    const rows = window.DashboardFilters.apply(source);
     updateKpis(rows);
     updateAnnualTarget(rows);
     window.DashboardCharts.update(rows);
-    updateTable(currentRecords());
+    updateTable(rows);
   }
   function showToast(message) {
     const toast = $('#toast'); toast.textContent = message; toast.classList.add('show');
@@ -300,6 +320,9 @@
       if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
       if (!Array.isArray(payload.records)) throw new Error('The data service returned an unexpected response.');
       state.records = payload.records;
+      state.records.sort((a, b) => (Number(b.revenue) || 0) - (Number(a.revenue) || 0));
+      state.dateSortedRecords = null;
+      state.transactionPage = 0;
       state.salesTarget = Number(payload.salesTarget) || 310000000;
       state.fetchedAt = payload.fetchedAt;
       window.DashboardFilters.populate(state.records, payload.focusedProducts, payload.focusedCustomers, {
@@ -329,19 +352,6 @@
     }
   }
   function initialize() {
-    isAdmin = document.body.dataset.dashboardRole === 'admin';
-    window.addEventListener('dashboard-user-ready', (event) => {
-      isAdmin = event.detail?.role === 'admin';
-      updateTable(currentRecords());
-    });
-    const dataQualityToggle = $('#data-quality-toggle');
-    const dataQualityContent = $('#data-quality-content');
-    dataQualityToggle.addEventListener('click', () => {
-      const expanded = dataQualityToggle.getAttribute('aria-expanded') === 'true';
-      dataQualityContent.hidden = expanded;
-      dataQualityToggle.setAttribute('aria-expanded', String(!expanded));
-      dataQualityToggle.textContent = expanded ? 'Show rows' : 'Hide rows';
-    });
     document.addEventListener('input', (event) => {
       const search = event.target.closest('[data-table-search]');
       if (!search) return;
@@ -381,13 +391,13 @@
       applyTableTools(table);
     });
     document.addEventListener('change', (event) => {
-      if (event.target.matches('[data-filter], [data-category-filter], [data-focus-filter], [data-show-by]')) render();
+      if (event.target.matches('[data-filter], [data-category-filter], [data-focus-filter], [data-show-by]')) { state.transactionPage = 0; render(); }
     });
     document.querySelectorAll('[data-chart-page]').forEach((button) => button.addEventListener('click', () => {
       window.DashboardCharts.changePage(button.dataset.chartPage, Number(button.dataset.step));
       render();
     }));
-    $('#clear-filters').addEventListener('click', () => { window.DashboardFilters.reset(); render(); });
+    $('#clear-filters').addEventListener('click', () => { window.DashboardFilters.reset(); state.transactionPage = 0; render(); });
     const categoryPanelMedia = window.matchMedia('(max-width: 900px)');
     const sidebarFilterPanels = document.querySelectorAll('.sidebar-categories');
     sidebarFilterPanels.forEach((panel) => panel.addEventListener('toggle', () => {
@@ -400,11 +410,19 @@
     });
     $('#refresh-button').addEventListener('click', () => refresh());
     $('#error-retry').addEventListener('click', () => refresh({ initial: true }));
-    $('#transaction-search').addEventListener('input', (event) => { state.transactionCustomerSearch = event.target.value.trim(); updateTable(currentRecords()); });
+    let transactionSearchTimer;
+    $('#transaction-search').addEventListener('input', (event) => {
+      state.transactionCustomerSearch = event.target.value.trim();
+      state.transactionPage = 0;
+      clearTimeout(transactionSearchTimer);
+      transactionSearchTimer = setTimeout(() => updateTable(currentRecords()), 120);
+    });
     $('#sort-date').textContent = 'Revenue ↓';
     $('#sort-date').addEventListener('click', () => {
       if (state.transactionSort !== 'date') { state.transactionSort = 'date'; state.sortDesc = true; }
       else state.sortDesc = !state.sortDesc;
+      state.dateSortedRecords = [...state.records].sort((a, b) => (a.date || '').localeCompare(b.date || '') * (state.sortDesc ? -1 : 1));
+      state.transactionPage = 0;
       $('#sort-date').textContent = `Date ${state.sortDesc ? '↓' : '↑'}`;
       updateTable(currentRecords());
     });

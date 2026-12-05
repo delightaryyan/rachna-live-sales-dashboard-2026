@@ -21,7 +21,6 @@
   const state = { records: [], sortDesc: true, transactionSort: 'revenue', transactionCustomerSearch: '', fetchedAt: null, salesTarget: 310000000 };
   const tableToolStates = new WeakMap();
   const fiscalMonthOrder = ['apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar'];
-  let isAdmin = false;
   let toastTimer;
   let targetChart;
 
@@ -258,19 +257,13 @@
     }
   }
   function updateTable(rows) {
-    const flaggedRows = isAdmin
-      ? rows.filter((row) => row.dataQualityFlags?.length).sort((a, b) => (Number(b.revenue) || 0) - (Number(a.revenue) || 0))
-      : [];
     const query = state.transactionCustomerSearch.toLocaleLowerCase('en-IN');
     if (query) rows = rows.filter((row) => String(row.customer || '').toLocaleLowerCase('en-IN').includes(query));
     const total = rows.length;
     $('#table-count').textContent = `${total.toLocaleString('en-IN')} transaction${total === 1 ? '' : 's'}${query ? ' matching customer' : ''}`;
     $('#transaction-rows').innerHTML = rows.length ? rows.map((row) => {
-      return `<tr${row.dataQualityFlags?.length ? ' class="has-data-issues"' : ''}><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td class="numeric">${transactionPrice(row)}</td><td class="numeric${row.quantity === 0 ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell${row.revenue === 0 ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`;
+      return `<tr><td title="${escapeHtml(row.invoiceNo)}">${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(formatDate(row.date))}</td><td title="${escapeHtml(row.customer)}">${escapeHtml(row.customer || '—')}</td><td title="${escapeHtml(row.product)}">${escapeHtml(row.product || '—')}</td><td class="numeric">${transactionPrice(row)}</td><td class="numeric">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric amount-cell">${row.revenue === null ? '—' : money(row.revenue)}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="empty-cell">No transactions match this view.</td></tr>';
-    $('#data-quality').hidden = !isAdmin || !flaggedRows.length;
-    $('#data-quality-count').textContent = `${flaggedRows.length.toLocaleString('en-IN')} row${flaggedRows.length === 1 ? '' : 's'} flagged`;
-    $('#data-quality-rows').innerHTML = flaggedRows.map((row) => `<tr class="has-data-issues"><td class="numeric">${escapeHtml(row.sourceRow)}</td><td>${escapeHtml(row.invoiceNo || '—')}</td><td>${escapeHtml(row.category || '—')}</td><td>${escapeHtml(row.product || '—')}</td><td class="numeric${row.quantity === 0 || row.quantity === null ? ' data-issue-cell' : ''}">${row.quantity === null ? '—' : number(row.quantity)}</td><td class="numeric${row.revenue === 0 || row.revenue === null ? ' data-issue-cell' : ''}">${row.revenue === null ? '—' : money(row.revenue)}</td><td>${escapeHtml(row.dataQualityFlags.join('; '))}</td></tr>`).join('');
     ensureTableTools();
   }
   function render() {
@@ -330,19 +323,6 @@
     }
   }
   function initialize() {
-    isAdmin = document.body.dataset.dashboardRole === 'admin';
-    window.addEventListener('dashboard-user-ready', (event) => {
-      isAdmin = event.detail?.role === 'admin';
-      updateTable(currentRecords());
-    });
-    const dataQualityToggle = $('#data-quality-toggle');
-    const dataQualityContent = $('#data-quality-content');
-    dataQualityToggle.addEventListener('click', () => {
-      const expanded = dataQualityToggle.getAttribute('aria-expanded') === 'true';
-      dataQualityContent.hidden = expanded;
-      dataQualityToggle.setAttribute('aria-expanded', String(!expanded));
-      dataQualityToggle.textContent = expanded ? 'Show rows' : 'Hide rows';
-    });
     document.addEventListener('input', (event) => {
       const search = event.target.closest('[data-table-search]');
       if (!search) return;

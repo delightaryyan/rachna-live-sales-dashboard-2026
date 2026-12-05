@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=20261202-delight-data-v28">
+  <link rel="stylesheet" href="/css/style.css?v=20261202-delight-data-v29">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="/js/filters.js?v=20261202-linked-filters-v14" defer></script>
   <script src="/js/charts.js?v=20261201-month-order-v8" defer></script>
-  <script src="/js/app.js?v=20261202-customer-transaction-search-v22" defer></script>
+  <script src="/js/app.js?v=20261202-transaction-pagination-v24" defer></script>
   <script src="/js/auth-ui.js?v=20261202-access-v2" defer></script>
 </head>
 <body class="dashboard-page">
@@ -118,20 +118,7 @@
         <div class="table-scroll team-sales-scroll"><table class="team-sales-table" aria-label="Monthly salesperson quantity"><thead id="team-sales-head"><tr><th>Salesperson</th><th class="numeric">Total quantity</th></tr></thead><tbody id="team-sales-rows"><tr><td colspan="2" class="empty-cell">Loading salesperson sales…</td></tr></tbody><tfoot id="team-sales-total"></tfoot></table></div>
       </section>
 
-      <section class="panel transactions-panel" id="transactions"><div class="panel-heading transaction-heading"><div><p class="section-kicker">TRANSACTION DETAILS</p><h2>Sales transactions</h2></div><label class="search-box"><span>⌕</span><input id="transaction-search" type="search" placeholder="Search customer name..." aria-label="Search transactions by customer name"></label></div><div class="table-meta"><span id="table-count">Loading transactions</span><div class="sort-tools"><button class="sort-button" id="sort-date">Date ↓</button></div></div><div class="table-scroll transaction-table-scroll"><table aria-label="Sales transactions"><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Product</th><th class="numeric">Price</th><th class="numeric">Quantity</th><th class="numeric">Total Amount</th></tr></thead><tbody id="transaction-rows"><tr><td colspan="7" class="empty-cell">Loading live sales records…</td></tr></tbody></table></div></section>
-      <section class="panel data-quality-panel" id="data-quality" hidden>
-        <div class="panel-heading">
-          <div><p class="section-kicker">DATA QUALITY</p><h2>Rows to review</h2></div>
-          <div class="data-quality-heading-actions">
-            <span class="panel-note" id="data-quality-count"></span>
-            <button type="button" class="data-quality-toggle" id="data-quality-toggle" aria-expanded="true" aria-controls="data-quality-content">Hide rows</button>
-          </div>
-        </div>
-        <div id="data-quality-content">
-          <p class="data-quality-note">Rows with missing values, zeros, or cancellation markers in the source sheet.</p>
-          <div class="table-scroll"><table class="data-quality-table" aria-label="Sales data quality issues"><thead><tr><th class="numeric">Source row</th><th>Invoice</th><th>Category</th><th>Product</th><th class="numeric">Quantity</th><th class="numeric">Revenue</th><th>Issue</th></tr></thead><tbody id="data-quality-rows"></tbody></table></div>
-        </div>
-      </section>
+      <section class="panel transactions-panel" id="transactions"><div class="panel-heading transaction-heading"><div><p class="section-kicker">TRANSACTION DETAILS</p><h2>Sales transactions</h2></div><label class="search-box"><span>⌕</span><input id="transaction-search" type="search" placeholder="Search customer name..." aria-label="Search transactions by customer name"></label></div><div class="table-meta"><span id="table-count">Loading transactions</span><div class="sort-tools"><button class="sort-button" id="sort-date">Date ↓</button></div></div><div class="table-scroll transaction-table-scroll"><table aria-label="Sales transactions"><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Product</th><th class="numeric">Price</th><th class="numeric">Quantity</th><th class="numeric">Total Amount</th></tr></thead><tbody id="transaction-rows"><tr><td colspan="7" class="empty-cell">Loading live sales records…</td></tr></tbody></table></div><div class="pagination" id="transaction-pagination" aria-label="Transaction pages"></div></section>
       <footer class="footer"><span>Delight Sales Data</span><span>Live source · Private Google Sheet · Viewer access</span></footer>
     </main>
   </div>

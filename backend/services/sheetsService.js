@@ -113,15 +113,6 @@ function mapRows(rows, header) {
     const revenue = parseNumber(readField(row, header.columns, 'revenue'));
     const quantity = parseNumber(readField(row, header.columns, 'quantity'));
     const product = String(readField(row, header.columns, 'product')).trim();
-    const dataQualityFlags = [];
-    if (revenue === null) dataQualityFlags.push(`Revenue: ${String(readField(row, header.columns, 'revenue')).trim() || 'Missing'}`);
-    else if (revenue === 0) dataQualityFlags.push('Revenue: 0');
-    if (quantity === null) dataQualityFlags.push(`Quantity: ${String(readField(row, header.columns, 'quantity')).trim() || 'Missing'}`);
-    else if (quantity === 0) dataQualityFlags.push('Quantity: 0');
-    for (const cell of row) {
-      const marker = String(cell ?? '').trim();
-      if (/^(?:n\/?a|not available|cancel(?:led|ed)?)$/i.test(marker)) dataQualityFlags.push(`Source value: ${marker}`);
-    }
     if (!date) issues.missingDates += 1;
     if (revenue === null) issues.missingRevenue += 1;
     if (quantity === null) issues.missingQuantity += 1;
@@ -139,9 +130,7 @@ function mapRows(rows, header) {
       product,
       category: String(readField(row, header.columns, 'category')).trim(),
       quantity,
-      revenue,
-      dataQualityFlags: [...new Set(dataQualityFlags)],
-      sourceRow: header.index + records.length + 2
+      revenue
     });
   }
   const fingerprintCounts = new Map();
